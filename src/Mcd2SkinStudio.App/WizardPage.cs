@@ -196,6 +196,7 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
             _f.ContentResized -= resize;
             _view = editor.View;
         };
+        editor.FileDropped += Upload;
         Add(editor);
         Nav(true, Ui.Primary("Install  ›", (_, _) =>
         {
@@ -206,6 +207,82 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
             }
             Go(3);
         }));
+
+        // skin files: paint elsewhere and bring it back, or keep a copy
+        var tips = new ToolTip();
+        _nav.Disposed += (_, _) => tips.Dispose();
+        Button FileButton(string text, string tip, Action click)
+        {
+            var b = Ui.Secondary(text, (_, _) => click());
+            tips.SetToolTip(b, tip);
+            _nav.Controls.Add(b);
+            return b;
+        }
+        FileButton("Upload a skin file…", "Load a template you painted, or a skin PNG you downloaded before. You can also drop the file on the editor.", BrowseUpload)
+            .Margin = new Padding(Ui.Px(24), 0, 8, 8);
+        FileButton("Download template", $"Save a big paintable picture of this {s.DisplayName}. Paint it in any drawing program, then upload it here.", DownloadTemplate);
+        FileButton("Download skin", "Save this skin as a 64×64 PNG file, to keep or share. You can upload it again later.", DownloadSkin);
+    }
+
+    void BrowseUpload()
+    {
+        using var dlg = new OpenFileDialog
+        {
+            Title = "Upload a skin file",
+            Filter = "PNG pictures (*.png)|*.png",
+            InitialDirectory = AppPaths.ExportDir,
+        };
+        if (dlg.ShowDialog(_f) == DialogResult.OK) Upload(dlg.FileName);
+    }
+
+    /// <summary>Loads a painted template, a 64×64 skin or an exact 8× upscale into the editor (one undo step).</summary>
+    void Upload(string path)
+    {
+        if (_editor is not SkinEditor ed || _skin is not SkinEntry s) return;
+        try
+        {
+            var up = SkinImport.Load(path, ed.Original, s.Key);
+            if (up.SheetMatchesSkin == false &&
+                !_f.Ask($"This template was made for a different hero. Use it for {s.DisplayName} anyway?", "Different hero"))
+                return;
+            var img = up.Skin;
+            if (SkinImport.LostTransparency(ed.Original, img) is uint lost &&
+                _f.Ask("The empty (checkered) squares, such as the hat layer, were filled with one colour. Some paint programs do that when they save.\n\n" +
+                       "Make those squares empty again? (recommended)\n\nYes: they stay invisible in the game.\nNo: keep the colour (the hero gets a solid hat box).", "Empty squares"))
+                img = SkinImport.RestoreTransparency(ed.Original, img, lost);
+            int filled = SkinImport.FillHoles(ed.Original, img);
+            if (img.SameAs(ed.Skin))
+            {
+                _f.Status($"{Path.GetFileName(path)} is the same as what's in the editor.");
+                return;
+            }
+            ed.Replace(img);
+            _f.Status($"Loaded {Path.GetFileName(path)}." +
+                      (filled > 0 ? $" {filled} empty squares on the head, body, arms or legs got the game's colour back." : "") +
+                      " Press Undo to go back.");
+        }
+        catch (SkinImageException e)
+        {
+            _f.Warn(e.Message);
+        }
+    }
+
+    void DownloadTemplate()
+    {
+        if (_editor is not SkinEditor ed || _skin is not SkinEntry s) return;
+        var path = _f.AskSavePng("Download a template to paint", s.FileStem + " template.png");
+        if (path == null || !_f.SavePng(DesignSheet.Create(ed.Skin, s.DisplayName, s.Key), path)) return;
+        if (_f.Ask("Template saved.\n\nPaint inside the squares in Paint or any other drawing program. Don't resize it and save it as PNG. " +
+                   "Then come back and press “Upload a skin file…”.\n\nShow the file in its folder?", "Template saved"))
+            MainForm.ShowInFolder(path);
+    }
+
+    void DownloadSkin()
+    {
+        if (_editor is not SkinEditor ed || _skin is not SkinEntry s) return;
+        var path = _f.AskSavePng($"Download your {s.DisplayName} skin", s.FileStem + " skin.png");
+        if (path != null && _f.SavePng(ed.Skin, path))
+            _f.Status($"Saved {Path.GetFileName(path)}. Upload it again any time with “Upload a skin file…”.");
     }
 
     /// <summary>The editor fills the window below the step bar, above the buttons.</summary>

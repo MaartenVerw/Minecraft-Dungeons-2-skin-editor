@@ -37,6 +37,17 @@ The app is called **MCD2 Skin Studio**.
 
 After a game update, open the app and press **Repair** when it asks.
 
+### Updating the app
+
+Your skins and settings are stored in `%APPDATA%\MCD2SkinStudio`, not next to the exe, so a new version
+never loses them. From version 0.4.0 the app tells you on its home screen when a new version is out:
+press **Update now** and it downloads the new exe (checked against the release's SHA-256), replaces
+itself and restarts.
+
+Coming from 0.3.x? Download the new `MCD2SkinStudio.exe` once and use it instead of the old one (delete
+the old exe or overwrite it). Your custom skins are still there when you open it. You don't need to
+remove anything first.
+
 ### "Windows protected your PC"
 
 The app isn't code-signed yet, so Windows SmartScreen doesn't know it. Click **More info → Run anyway**.
@@ -63,6 +74,18 @@ as seen from the outside. Right and left are the hero's own.
 - **Find a square:** point at a square and it's marked on the live preview; click the preview to jump to
   that body part.
 - **Undo / redo:** Ctrl+Z / Ctrl+Y (one drag is one step).
+
+### Skin files
+
+The buttons under the editor let you paint somewhere else and keep copies of your work:
+
+| Button | What it does |
+|---|---|
+| Upload a skin file… | Loads a painted template or a skin PNG into the editor (or drop the file on the editor). Undo takes it back out. |
+| Download template | Saves a big, labelled picture of the hero (every square is one pixel) to paint in Paint or any drawing program. Keep its size and save it as PNG. |
+| Download skin | Saves the skin as a 64 × 64 PNG, to keep or share. You can upload it again later. |
+
+Your saved skins on the home screen have a **Download** link too.
 
 ### Face and portrait
 
@@ -117,12 +140,14 @@ dotnet publish src/Mcd2SkinStudio.App -c Release -o publish
 | `tools/UiShots` | Dev tool: renders every app page to a PNG. |
 | `vendor/OodleSharp` | Pure C# Oodle decoder (MIT), see its README. |
 
-Pushing a tag `v*` builds the exe on GitHub Actions and publishes it with its SHA-256 as a release.
+Pushing a tag `v*` builds the exe on GitHub Actions and publishes it with its SHA-256 as a release. The
+in-app updater reads the latest release from the GitHub API and needs both `MCD2SkinStudio.exe` and
+`MCD2SkinStudio.exe.sha256` attached to it.
 
 **How skins are stored.** The raw texture is Minecraft's 64 × 64 slim-arm layout, except that the legs
 are mirrored with their left and right regions swapped, and the head and hat backs are mirrored. The
-jacket, sleeve and pants layers aren't used by the game. The CLI can still export a printable design
-sheet and install a painted PNG.
+jacket, sleeve and pants layers aren't used by the game. The editor's template is the "design sheet"
+(`DesignSheet.cs`); the CLI can export it and install a painted PNG too.
 
 **After a game update.** The game's archive key can change with an update. When users report "the new
 key isn't known yet", add an entry to [`keys.json`](keys.json) (with the new utoc size and container id)

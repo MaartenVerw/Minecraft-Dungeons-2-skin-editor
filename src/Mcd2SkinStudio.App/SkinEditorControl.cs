@@ -128,6 +128,15 @@ sealed class SkinEditorControl : Control
         };
         _canvas.HoverChanged += OnHover;
         _ed.Changed += Refresh;
+        foreach (var c in new Control[] { this, _canvas })
+        {
+            c.AllowDrop = true;
+            c.DragEnter += (_, e) => e.Effect = e.Data?.GetDataPresent(DataFormats.FileDrop) == true ? DragDropEffects.Copy : DragDropEffects.None;
+            c.DragDrop += (_, e) =>
+            {
+                if (e.Data?.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files) FileDropped?.Invoke(files[0]);
+            };
+        }
 
         SetTool(Tool.Brush);
         ShowView(EditorView.Head);
@@ -145,6 +154,9 @@ sealed class SkinEditorControl : Control
     }
 
     public EditorView View => _view;
+
+    /// <summary>A file was dragged from Explorer and dropped on the editor.</summary>
+    public event Action<string>? FileDropped;
 
     public void ShowView(EditorView v)
     {

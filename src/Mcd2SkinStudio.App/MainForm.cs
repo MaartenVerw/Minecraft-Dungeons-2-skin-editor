@@ -3,6 +3,7 @@ using Mcd2SkinStudio.Core;
 using Mcd2SkinStudio.Core.Game;
 using Mcd2SkinStudio.Core.Mods;
 using Mcd2SkinStudio.Core.Skins;
+using Mcd2SkinStudio.Core.Updates;
 
 namespace Mcd2SkinStudio.App;
 
@@ -61,15 +62,100 @@ sealed class MainForm : Form, IElevator
         FormClosed += (_, _) => Studio.Dispose();
     }
 
+    /// <summary>A newer release on GitHub, found at start-up; the home page offers it.</summary>
+    public UpdateInfo? AvailableUpdate { get; internal set; }
+
     async Task StartUp()
     {
+        var update = Program.CanSelfUpdate ? Updater.CheckAsync(Program.Version) : Task.FromResult<UpdateInfo?>(null);
         await Busy("Looking for Minecraft Dungeons II…", async () =>
         {
             await Task.Run(Studio.Detect);
             if (Studio.Game != null) await Studio.EnsureKeyAsync();
         });
         ShowHome();
+        AvailableUpdate = await update;
+        if (AvailableUpdate != null && !_busy && _host.Controls.Count > 0 && _host.Controls[0] is HomePage) ShowHome();
     }
+
+    /// <summary>Downloads the new version, puts it in place of this exe and restarts. The skins in
+    /// %APPDATA% are not touched. When this folder can't be written to, opens the download page instead.</summary>
+    public async Task InstallUpdate()
+    {
+        if (AvailableUpdate is not UpdateInfo u || Environment.ProcessPath is not string exe) return;
+        var temp = exe + ".new";
+        bool manual = false;
+        var progress = new Progress<int>(pc => { if (_busy) Status($"Downloading version {u.Version}…" + (pc >= 0 ? $" {pc}%" : "")); });
+        bool ok = await Busy($"Downloading version {u.Version}…", async () =>
+        {
+            try
+            {
+                await Updater.DownloadAsync(u, temp, progress);
+                Updater.Swap(exe, temp);
+            }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException)
+            {
+                Log.Error("Self-update failed", e);
+                try { File.Delete(temp); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+                manual = true;
+            }
+        });
+        if (!ok) return;
+        if (manual)
+        {
+            if (Ask($"MCD2 Skin Studio can't update itself in this folder:\n{Path.GetDirectoryName(exe)}\n\n" +
+                    "Open the download page? Download the new MCD2SkinStudio.exe and use it instead of this one. Your custom skins are kept."))
+                Open(u.PageUrl);
+            return;
+        }
+        Log.Info($"Updated to {u.Version}, restarting");
+        try
+        {
+            Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) });
+        }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Log.Error("Restart after update failed", e);
+            Info($"Version {u.Version} is installed. Start MCD2 Skin Studio again to use it.");
+        }
+        Close();
+    }
+
+    /// <summary>A Save dialog for a PNG, starting in Documents\MCD2 Skin Studio. Null when cancelled.</summary>
+    public string? AskSavePng(string title, string fileName)
+    {
+        using var dlg = new SaveFileDialog
+        {
+            Title = title,
+            Filter = "PNG pictures (*.png)|*.png",
+            FileName = fileName,
+            InitialDirectory = AppPaths.ExportDir,
+            OverwritePrompt = true,
+            AddExtension = true,
+            DefaultExt = "png",
+        };
+        return dlg.ShowDialog(this) == DialogResult.OK ? dlg.FileName : null;
+    }
+
+    /// <summary>Saves a PNG, telling the user when the file can't be written. Returns false on failure.</summary>
+    public bool SavePng(Core.Imaging.RgbaImage img, string path)
+    {
+        try
+        {
+            Core.Imaging.Png.Save(img, path);
+            Log.Info("Saved " + path);
+            return true;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            Log.Error("Saving " + path, e);
+            Warn("The file couldn't be saved there. Close it if it's open in another program, or pick another folder.");
+            return false;
+        }
+    }
+
+    /// <summary>Opens Explorer with the file selected.</summary>
+    public static void ShowInFolder(string path) => Open("explorer.exe", $"/select,\"{path}\"");
 
     public void ShowPage(Control page)
     {
@@ -142,9 +228,9 @@ sealed class MainForm : Form, IElevator
     public bool Ask(string message, string title = "MCD2 Skin Studio") =>
         MessageBox.Show(this, message, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
 
-    public static void Open(string target)
+    public static void Open(string target, string arguments = "")
     {
-        try { Process.Start(new ProcessStartInfo(target) { UseShellExecute = true }); }
+        try { Process.Start(new ProcessStartInfo(target, arguments) { UseShellExecute = true }); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { Log.Error("Open " + target, e); }
     }
 

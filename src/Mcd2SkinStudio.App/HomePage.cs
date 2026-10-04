@@ -22,6 +22,7 @@ sealed class HomePage : FlowLayoutPanel
 
     void Build()
     {
+        if (_f.AvailableUpdate != null) Controls.Add(UpdateBanner(_f.AvailableUpdate));
         Controls.Add(GameCard.Build(_f, _f.ShowHome));
         var health = S.Game == null ? null : S.Check();
         if (health != null && health.Health != Health.NothingInstalled) Controls.Add(Banner(health));
@@ -71,6 +72,23 @@ sealed class HomePage : FlowLayoutPanel
         return row;
     }
 
+    Control UpdateBanner(Core.Updates.UpdateInfo u)
+    {
+        var row = Ui.Row();
+        row.WrapContents = false;
+        row.BackColor = Ui.Selected;
+        row.Padding = new Padding(14, 10, 14, 4);
+        row.Margin = new Padding(0, 0, 0, 14);
+        var text = Ui.Label($"⬆  Version {u.Version} is available. Updating keeps all your custom skins.", Ui.Bold, null, _f.ContentWidth - 320);
+        text.Margin = new Padding(0, 6, 16, 6);
+        row.Controls.Add(text);
+        row.Controls.Add(Ui.Primary("Update now", async (_, _) => await _f.InstallUpdate()));
+        var news = Ui.Link("What's new", () => MainForm.Open(u.PageUrl));
+        news.Margin = new Padding(4, 10, 0, 0);
+        row.Controls.Add(news);
+        return row;
+    }
+
     Control SkinsGrid()
     {
         var grid = Ui.Row();
@@ -89,6 +107,7 @@ sealed class HomePage : FlowLayoutPanel
             col.Controls.Add(Ui.Label(saved.Name, Ui.Bold));
             var links = Ui.Row();
             links.Controls.Add(Ui.Link("Edit again", () => EditAgain(saved)));
+            links.Controls.Add(Ui.Link("Download", () => Download(saved, img)));
             links.Controls.Add(Ui.Link("Remove", async () => await Remove(saved)));
             col.Controls.Add(links);
             var card = Ui.Card(col);
@@ -104,6 +123,14 @@ sealed class HomePage : FlowLayoutPanel
         try { entry = S.FindSkin(saved.Key); } catch (StudioException e) { _f.Warn(e.Message); return; }
         if (entry == null) { _f.Warn($"{saved.Name} isn't in this game version any more."); return; }
         _f.ShowWizard(entry);
+    }
+
+    /// <summary>Saves the 64×64 skin as a PNG: to keep, share, or upload again in the editor.</summary>
+    void Download(SavedSkin saved, Core.Imaging.RgbaImage? img)
+    {
+        if (img == null) { _f.Warn($"The file of your {saved.Name} skin is missing. Open it with “Edit again” and install it once more."); return; }
+        var path = _f.AskSavePng($"Download your {saved.Name} skin", string.Concat(saved.Name.Split(Path.GetInvalidFileNameChars())) + " skin.png");
+        if (path != null && _f.SavePng(img, path)) _f.Status($"Saved {Path.GetFileName(path)}. Upload it in the editor any time with “Upload a skin file”.");
     }
 
     async Task Remove(SavedSkin saved)

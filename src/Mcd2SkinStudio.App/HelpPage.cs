@@ -38,8 +38,15 @@ sealed class HelpPage : FlowLayoutPanel
             "•  Bottom line: the mouth, two pixels in the middle of the face.\n" +
             "•  The block on the left is the eyebrow shape (4 × 2). It's drawn above both eyes, mirrored for the other eye. Empty squares = no eyebrow there.\n" +
             "•  The portrait is the small face picture in the Locker. Paint a whole face there, with eyes and mouth.");
+        Section("Skin files",
+            "•  Download template: saves a big picture of your hero where every square is one pixel. Paint it in Paint or any drawing program, keep its size, and save it as PNG.\n" +
+            "•  Upload a skin file: loads a painted template or a skin PNG into the editor. You can also drop the file on the editor. Undo takes it back out.\n" +
+            "•  Download skin: saves your skin as a small 64 × 64 PNG, to keep or share. Your saved skins on the home screen have a Download link too.");
         Section("After a game update",
             "Game updates can remove or break custom skins. Open MCD2 Skin Studio: it notices the update and offers Repair, which rebuilds your skins for the new version.");
+        Section("Updating MCD2 Skin Studio",
+            "When a new version is out, the home screen offers “Update now”: the app downloads it, replaces itself and restarts. " +
+            "Your custom skins and settings are kept: they're stored in your user folder, not next to the app.");
 
         Controls.Add(Ui.Label("It didn't work?", Ui.H2));
         Controls.Add(Ui.Label("1.  Close the game completely.\n2.  Press Repair below.\n3.  Start the game and look at the hero in the Locker.\nStill the normal look? Report it, and the details of your game are filled in for you.", null, null, w));

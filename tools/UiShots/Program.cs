@@ -100,11 +100,30 @@ var thread = new Thread(() =>
     ed.Undo();
     Console.WriteLine($"undo brought the paint back: {ed.Skin.Get(belt.Tx, belt.Ty) == RgbaImage.Pack(255, 200, 0, 255)}");
 
+    // upload: a template painted elsewhere (all-red body front) comes back into the editor as one undo step
+    var uploaded = ed.Skin.Clone();
+    var bodyFront = SkinGeometry.Get(Part.Body, Face.Front);
+    for (int r = 0; r < bodyFront.H; r++)
+        for (int c = 0; c < bodyFront.W; c++) { var t = bodyFront.Texel(c, r); uploaded.Set(t.X, t.Y, RgbaImage.Pack(220, 30, 30, 255)); }
+    var templatePath = Path.Combine(AppPaths.ExportDir, "Tank template.png");
+    Png.Save(DesignSheet.Create(uploaded, skin!.DisplayName, skin.Key), templatePath);
+    var before = ed.Skin.Clone();
+    typeof(WizardPage).GetMethod("Upload", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(wiz, [templatePath]);
+    Console.WriteLine($"template upload loaded the painting: {ed.Skin.SameAs(uploaded)}");
+    Shot("3-paint-after-upload");
+    ed.Undo();
+    Console.WriteLine($"undo after upload restored the editor: {ed.Skin.SameAs(before)}");
+    ed.Redo();
+
     // home with a saved (not installed) skin, then help
     f.Studio.SaveSkin(skin!, ed.Skin.Clone());
     typeof(WizardPage).GetField("_installed", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(wiz, true);
     f.ShowHome();
     Shot("4-home-with-skin");
+    f.AvailableUpdate = new Mcd2SkinStudio.Core.Updates.UpdateInfo(new Version(9, 9, 9), "https://example.test/x.exe", "https://example.test/x.sha256", "https://example.test/");
+    f.ShowHome();
+    Shot("4-home-update-available");
+    f.AvailableUpdate = null;
     f.ShowHelp();
     Shot("5-help");
     f.Close();

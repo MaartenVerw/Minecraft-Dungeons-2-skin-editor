@@ -107,6 +107,18 @@ public sealed class SkinEditor
         Changed?.Invoke();
     }
 
+    /// <summary>Swaps in a whole skin, for example an uploaded file (one undo step).</summary>
+    public void Replace(RgbaImage skin)
+    {
+        if (skin.Width != Original.Width || skin.Height != Original.Height) throw new ArgumentException("Skin must be 64x64");
+        if (Skin.SameAs(skin)) return;
+        bool own = _strokeStart == null;
+        BeginStroke();
+        Skin = skin.Clone();
+        if (own) EndStroke();
+        Changed?.Invoke();
+    }
+
     public void Undo()
     {
         EndStroke();

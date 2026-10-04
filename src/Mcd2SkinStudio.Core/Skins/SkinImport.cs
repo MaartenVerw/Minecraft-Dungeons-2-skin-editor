@@ -37,14 +37,14 @@ public static class SkinImport
         if (img.Width == 512 && img.Height == 512)
             return new Upload(img.DownscaleExact(8) ?? throw new SkinImageException(
                 "This 512×512 image isn't made of clean 8×8 blocks, so it can't be shrunk back without blurring. " +
-                "Paint on the design sheet instead."), UploadKind.Preview8x, null);
+                "Paint on the template instead (“Download template” in the editor)."), UploadKind.Preview8x, null);
         if (Math.Abs(img.Width * DesignSheet.Height - img.Height * DesignSheet.Width) < img.Width * 4)
             throw new SkinImageException(
-                $"This looks like a design sheet, but it was resized to {img.Width}×{img.Height}. It must stay {DesignSheet.Width}×{DesignSheet.Height}. " +
-                "Download the design sheet again and paint without resizing.");
+                $"This looks like a template, but it was resized to {img.Width}×{img.Height}. It must stay {DesignSheet.Width}×{DesignSheet.Height}. " +
+                "Download the template again and paint without resizing.");
         throw new SkinImageException(
-            $"The image is {img.Width}×{img.Height} pixels. Upload the design sheet ({DesignSheet.Width}×{DesignSheet.Height}) or the 64×64 texture. " +
-            "Don't resize them: download them again and paint over them.");
+            $"The image is {img.Width}×{img.Height} pixels. Upload a template ({DesignSheet.Width}×{DesignSheet.Height}) or a 64×64 skin file. " +
+            "Don't resize them: download them again from the editor and paint over them.");
     }
 
     /// <summary>
@@ -76,6 +76,22 @@ public static class SkinImport
         foreach (var (x, y) in UsedTexels())
             if (original.Alpha(x, y) == 0 && o.Get(x, y) == colour) o.Set(x, y, 0);
         return o;
+    }
+
+    /// <summary>
+    /// Empty squares on parts that must stay solid (head, body, arms, legs, portrait) get the game's
+    /// colour back, like the editor's eraser does. Returns how many squares were filled.
+    /// </summary>
+    public static int FillHoles(RgbaImage original, RgbaImage edited)
+    {
+        int n = 0;
+        foreach (var (x, y) in UsedTexels())
+        {
+            if (edited.Alpha(x, y) != 0 || original.Alpha(x, y) == 0 || SkinEditor.MayBeEmpty(x, y)) continue;
+            edited.Set(x, y, original.Get(x, y));
+            n++;
+        }
+        return n;
     }
 
     /// <summary>Every texel the game reads: all faces, the face animation corner and the portrait.</summary>

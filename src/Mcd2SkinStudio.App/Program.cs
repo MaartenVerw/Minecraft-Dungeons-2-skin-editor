@@ -3,6 +3,7 @@ using System.Diagnostics;
 using Mcd2SkinStudio.Core;
 using Mcd2SkinStudio.Core.Game;
 using Mcd2SkinStudio.Core.Mods;
+using Mcd2SkinStudio.Core.Updates;
 
 namespace Mcd2SkinStudio.App;
 
@@ -22,9 +23,16 @@ static class Program
         Application.ThreadException += (_, e) => Crash(e.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => Crash(e.ExceptionObject as Exception);
         Log.Info($"MCD2 Skin Studio {Version} started");
+        if (CanSelfUpdate) _ = Updater.CleanUpAsync(Environment.ProcessPath!);
         Application.Run(new MainForm());
         return 0;
     }
+
+    /// <summary>Running as the app's own exe (also when a browser saved it as "MCD2SkinStudio (1).exe"),
+    /// not through dotnet or a screenshot host, so it can replace itself.</summary>
+    public static bool CanSelfUpdate =>
+        Environment.ProcessPath is string p && Path.GetFileName(p).StartsWith("MCD2SkinStudio", StringComparison.OrdinalIgnoreCase)
+        && p.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
     static GameInstall Game(string root) => GameInstall.FromFolder(root) ?? throw new DirectoryNotFoundException(root);
 

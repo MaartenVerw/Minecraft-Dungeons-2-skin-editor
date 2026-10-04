@@ -188,4 +188,56 @@ public class EditorTests
         Assert.Equal(Part.Head, SkinRender.PartAt(false, 6, 3));
         Assert.Null(SkinRender.PartAt(true, 0, 0));
     }
+
+    [Fact]
+    public void Uploaded_skin_replaces_the_painting_in_one_undo_step()
+    {
+        var ed = new SkinEditor(Skin());
+        var (x, y) = SkinGeometry.Get(Part.Body, Face.Front).Texel(2, 2);
+        ed.Paint(x, y, Red);
+        var upload = Skin();
+        upload.FillRect(0, 0, 64, 64, Blue);
+        ed.Replace(upload);
+        Assert.True(ed.Skin.SameAs(upload));
+        Assert.False(ReferenceEquals(ed.Skin, upload));
+        ed.Undo();
+        Assert.Equal(Red, ed.Skin.Get(x, y));
+        ed.Redo();
+        Assert.True(ed.Skin.SameAs(upload));
+        Assert.Throws<ArgumentException>(() => ed.Replace(new RgbaImage(32, 32)));
+    }
+
+    [Fact]
+    public void Upload_holes_on_solid_parts_get_the_games_colour_back()
+    {
+        var original = Skin();
+        original.Set(SkinGeometry.PupilA.X, SkinGeometry.PupilA.Y, Red);
+        var up = original.Clone();
+        var body = SkinGeometry.Get(Part.Body, Face.Front).Texel(1, 1);
+        var hat = SkinGeometry.Get(Part.Hat, Face.Front).Texel(1, 1);
+        up.Set(body.X, body.Y, 0);
+        up.Set(hat.X, hat.Y, Blue);
+        up.Set(SkinGeometry.PupilA.X, SkinGeometry.PupilA.Y, 0);
+        Assert.Equal(1, SkinImport.FillHoles(original, up));
+        Assert.Equal(original.Get(body.X, body.Y), up.Get(body.X, body.Y));
+        Assert.Equal(Blue, up.Get(hat.X, hat.Y));                                   // hat may be anything
+        Assert.Equal(0u, up.Get(SkinGeometry.PupilA.X, SkinGeometry.PupilA.Y));     // face animation may stay empty
+    }
+
+    [Fact]
+    public void Downloaded_template_and_skin_upload_back_unchanged()
+    {
+        var original = Skin();
+        var ed = new SkinEditor(original);
+        var (x, y) = SkinGeometry.Get(Part.Head, Face.Front).Texel(4, 4);
+        ed.Paint(x, y, Red);
+        var template = DesignSheet.Create(ed.Skin, "Test", "Test");
+        var fromTemplate = SkinImport.Convert(Png.Decode(Png.Encode(template)), original, "Test");
+        Assert.Equal(UploadKind.DesignSheet, fromTemplate.Kind);
+        Assert.True(fromTemplate.SheetMatchesSkin);
+        Assert.True(fromTemplate.Skin.SameAs(ed.Skin));
+        var fromSkin = SkinImport.Convert(Png.Decode(Png.Encode(ed.Skin)), original, "Test");
+        Assert.Equal(UploadKind.Texture, fromSkin.Kind);
+        Assert.True(fromSkin.Skin.SameAs(ed.Skin));
+    }
 }
