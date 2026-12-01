@@ -87,6 +87,25 @@ static class Program
                 case "repair":
                     Console.WriteLine(await studio.RepairAsync());
                     return 0;
+                case "findkey":
+                {
+                    // findkey: maintainer tool, reads the key from the running game and prints a keys.json entry
+                    var g = studio.Game ?? throw new StudioException("Minecraft Dungeons II wasn't found. Pass --game <folder>.");
+                    var k = KeyFinder.Find(g, Console.Error);
+                    if (k == null) return 2;
+                    var fp = Fingerprint.Of(g);
+                    Console.WriteLine($$"""
+                        {
+                          "edition": "{{(g.Edition == Edition.Xbox ? "WinGDK" : "Windows")}}",
+                          "gameVersionHint": "?",
+                          "utocSize": {{fp.UtocSize}},
+                          "containerId": "0x{{fp.ContainerId:X16}}",
+                          "key": "0x{{Convert.ToHexString(k)}}",
+                          "added": "{{DateTime.Now:yyyy-MM-dd}}"
+                        }
+                        """);
+                    return 0;
+                }
                 case "spike":
                     await Key(studio);
                     Spike.Run(studio.Archive(), rest.FirstOrDefault() ?? "spike-out");

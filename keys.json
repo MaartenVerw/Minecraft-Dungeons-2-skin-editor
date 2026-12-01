@@ -8,6 +8,14 @@
       "containerId": "0x829066CF1C97CDE0",
       "key": "0x1F81803353095534B0544C9E26088A3D4DB069C9727D38DE649CB18E4FD4A3EC",
       "added": "2026-09-30"
+    },
+    {
+      "edition": "WinGDK",
+      "gameVersionHint": "1.2.2.0",
+      "utocSize": 18669894,
+      "containerId": "0x829066CF1C97CDE0",
+      "key": "0x1A60B3B55979931D60EE04D01A6ED4D3C2211B7843D9FBFB35D442761A9E1CE2",
+      "added": "2026-12-01"
     }
   ]
 }

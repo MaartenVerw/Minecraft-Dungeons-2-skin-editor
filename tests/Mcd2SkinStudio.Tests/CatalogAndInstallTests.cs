@@ -1,5 +1,6 @@
 using Mcd2SkinStudio.Core;
 using Mcd2SkinStudio.Core.Game;
+using Mcd2SkinStudio.Core.IoStore;
 using Mcd2SkinStudio.Core.Keys;
 using Mcd2SkinStudio.Core.Mods;
 using Mcd2SkinStudio.Core.Skins;
@@ -155,6 +156,31 @@ public class InstallerTests : IDisposable
         Installer.Install(_game, files, Installer.NewMarker(_game, ["A"], files, "test"));
         File.WriteAllBytes(_game.UtocPath, new byte[0x100]);   // different size and container id
         Assert.Equal(InstallState.GameUpdated, Installer.Check(_game));
+    }
+
+    [Fact]
+    public async Task Stale_skins_are_taken_out_when_the_game_updates_to_an_unknown_key()
+    {
+        var files = Files(4);
+        Installer.Install(_game, files, Installer.NewMarker(_game, ["A"], files, "test"));
+        // the update: an encrypted utoc (new size and container id) that no known key opens
+        var utoc = new byte[0x100];
+        System.Text.Encoding.ASCII.GetBytes(IoStoreReader.TocMagic).CopyTo(utoc, 0);
+        utoc[16] = 8;
+        BitConverter.GetBytes(0x90).CopyTo(utoc, 20);
+        BitConverter.GetBytes(12).CopyTo(utoc, 32);
+        BitConverter.GetBytes(16).CopyTo(utoc, 48);
+        BitConverter.GetBytes(0x99UL).CopyTo(utoc, 0x38);
+        utoc[0x50] = IoStoreReader.FlagEncrypted;
+        File.WriteAllBytes(_game.UtocPath, utoc);
+        Assert.Equal(InstallState.GameUpdated, Installer.Check(_game));
+
+        using var s = new Studio("test");
+        s.SelectGame(_game);
+        Assert.Equal(Studio.SkinsTakenOutMessage, await s.GuardAfterGameUpdateAsync());
+        Assert.Equal(InstallState.NotInstalled, Installer.Check(_game));
+        Assert.Equal(Health.KeyUnknown, s.Check().Health);
+        Assert.Null(await s.GuardAfterGameUpdateAsync());   // nothing left to do
     }
 
     [Fact]

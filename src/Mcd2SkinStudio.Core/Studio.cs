@@ -34,6 +34,7 @@ public sealed class StudioException(string message) : Exception(message);
 public sealed class Studio : IDisposable
 {
     public const string KeyUnknownMessage = "The game was updated and the new key isn't known yet. Try Repair again in a day or two.";
+    public const string SkinsTakenOutMessage = "The game was updated and the new key isn't known yet, so your custom skins were taken out of the game to keep it from crashing. They're still saved: press Repair in a day or two to bring them back.";
 
     public string AppVersion { get; }
     public AppState State { get; }
@@ -264,7 +265,8 @@ public sealed class Studio : IDisposable
     {
         if (Game == null) return new(Health.NoGame, InstallState.NotInstalled, "Minecraft Dungeons II wasn't found.");
         var state = Installer.Check(Game);
-        if (Keys.Resolve(Game) == null) return new(Health.KeyUnknown, state, KeyUnknownMessage);
+        if (Keys.Resolve(Game) == null)
+            return new(Health.KeyUnknown, state, State.Skins.Count > 0 && state == InstallState.NotInstalled ? SkinsTakenOutMessage : KeyUnknownMessage);
         int n = State.Skins.Count;
         if (n == 0) return new(state == InstallState.NotInstalled ? Health.NothingInstalled : Health.NeedsRepair, state,
             state == InstallState.NotInstalled ? "No custom skins yet." : "Old skin files are left over. Press Repair to clean up.");
@@ -285,7 +287,12 @@ public sealed class Studio : IDisposable
         Detect();
         RequireGame();
         var k = await EnsureKeyAsync(forceRefresh: true, ct).ConfigureAwait(false);
-        if (k == null) throw new StudioException(KeyUnknownMessage);
+        if (k == null)
+        {
+            // skins built for the old game version crash the new one: take them out until the key is known
+            if (Installer.Check(Game!) != InstallState.NotInstalled && UninstallFiles() > 0) throw new StudioException(SkinsTakenOutMessage);
+            throw new StudioException(KeyUnknownMessage);
+        }
         if (State.Skins.Count == 0)
         {
             int removed = UninstallFiles();
@@ -295,6 +302,35 @@ public sealed class Studio : IDisposable
         var msg = r.Installed == 1 ? "Your custom skin is back." : $"Your {r.Installed} custom skins are back.";
         if (r.Skipped.Count > 0) msg += $" Skipped (not in this game version): {string.Join(", ", r.Skipped)}.";
         return msg;
+    }
+
+    /// <summary>
+    /// Start-up guard. A skin container built for an older game version (old key, old package data) makes
+    /// the updated game crash when a hero loads. When the game was updated since the install, rebuild it
+    /// for the new version if the key is known, otherwise take our files out (the saved skins stay in
+    /// AppData, so Repair brings them back). Returns a message for the user, or null when nothing changed.
+    /// </summary>
+    public async Task<string?> GuardAfterGameUpdateAsync(CancellationToken ct = default)
+    {
+        if (Game == null || Installer.Check(Game) != InstallState.GameUpdated) return null;
+        if (GameProcess.IsRunning()) return null;   // files can't change now; the Repair banner stays up
+        try
+        {
+            if (await EnsureKeyAsync(ct: ct).ConfigureAwait(false) != null)
+            {
+                var msg = await RepairAsync(ct).ConfigureAwait(false);
+                Log.Info("Rebuilt skins after a game update: " + msg);
+                return "The game was updated. " + msg;
+            }
+            int n = UninstallFiles();
+            Log.Info($"Game updated and key unknown: took out {n} old skin files so the game doesn't crash");
+            return SkinsTakenOutMessage;
+        }
+        catch (Exception e) when (e is StudioException or GameRunningException or IOException or UnauthorizedAccessException)
+        {
+            Log.Info("Guard after game update failed: " + e.Message);
+            return null;
+        }
     }
 
     public void Dispose() => CloseArchive();

@@ -35,7 +35,9 @@ The app is called **MCD2 Skin Studio**.
 4. Press **Install**. Windows may ask for permission once, because the game lives in a protected folder.
 5. Start the game and pick the hero in the Locker.
 
-After a game update, open the app and press **Repair** when it asks.
+After a game update, open the app before you play. It rebuilds your skins for the new game version by
+itself. If the new version isn't supported yet, it takes your skins out of the game so the game doesn't
+crash (they stay saved), and **Repair** brings them back once it's supported.
 
 ### Updating the app
 
@@ -150,8 +152,11 @@ jacket, sleeve and pants layers aren't used by the game. The editor's template i
 (`DesignSheet.cs`); the CLI can export it and install a painted PNG too.
 
 **After a game update.** The game's archive key can change with an update. When users report "the new
-key isn't known yet", add an entry to [`keys.json`](keys.json) (with the new utoc size and container id)
-and push. Users then press **Repair**; the app downloads `keys.json` from this repo.
+key isn't known yet", start the game (main menu is enough) and run
+`dotnet run --project src/Mcd2SkinStudio.Cli -- findkey`. It reads the key from the running game's memory
+(read-only) and prints a ready-made entry for [`keys.json`](keys.json); fill in `gameVersionHint` and push.
+Users then press **Repair**; the app downloads `keys.json` from this repo. `findkey` is CLI-only and never
+part of the app exe.
 
 ## Disclaimer
 

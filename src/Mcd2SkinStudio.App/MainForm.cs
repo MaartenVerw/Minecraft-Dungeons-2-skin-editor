@@ -68,12 +68,15 @@ sealed class MainForm : Form, IElevator
     async Task StartUp()
     {
         var update = Program.CanSelfUpdate ? Updater.CheckAsync(Program.Version) : Task.FromResult<UpdateInfo?>(null);
+        string? guard = null;
         await Busy("Looking for Minecraft Dungeons II…", async () =>
         {
             await Task.Run(Studio.Detect);
             if (Studio.Game != null) await Studio.EnsureKeyAsync();
+            guard = await Studio.GuardAfterGameUpdateAsync();
         });
         ShowHome();
+        if (guard != null) Info(guard);
         AvailableUpdate = await update;
         if (AvailableUpdate != null && !_busy && _host.Controls.Count > 0 && _host.Controls[0] is HomePage) ShowHome();
     }

@@ -249,7 +249,14 @@ public static class DesignSheet
     {
         if (!IsSheet(sheet)) throw new ArgumentException("Not a design sheet");
         var o = original.Clone();
-        foreach (var c in Layout.Value.Cells) o.Set(c.Tx, c.Ty, Sample(sheet, c));
+        foreach (var c in Layout.Value.Cells)
+        {
+            uint v = Sample(sheet, c);
+            // transparent on both sides: keep the original bytes (some skins, e.g. the Classic heroes of
+            // game 1.2.2, carry colour in fully transparent texels)
+            if (v == 0 && o.Get(c.Tx, c.Ty) >> 24 == 0) continue;
+            o.Set(c.Tx, c.Ty, v);
+        }
         return o;
     }
 
