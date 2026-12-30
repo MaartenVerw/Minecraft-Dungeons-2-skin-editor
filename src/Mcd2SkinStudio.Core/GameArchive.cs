@@ -23,6 +23,7 @@ public sealed class GameArchive : IDisposable
             var pakPath = Path.ChangeExtension(install.UtocPath, ".pak");
             using var pak = PakReader.Open(pakPath, key);
             catalog = catalog.WithNames(SkinNames.Load(pak));
+            catalog = catalog.WithCapeNames(SkinNames.LoadCapes(pak));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or NotSupportedException or System.Text.Json.JsonException)
         {

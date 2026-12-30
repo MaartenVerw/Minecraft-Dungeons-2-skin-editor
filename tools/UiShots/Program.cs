@@ -115,9 +115,42 @@ var thread = new Thread(() =>
     Console.WriteLine($"undo after upload restored the editor: {ed.Skin.SameAs(before)}");
     ed.Redo();
 
-    // home with a saved (not installed) skin, then help
     f.Studio.SaveSkin(skin!, ed.Skin.Clone());
     typeof(WizardPage).GetField("_installed", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(wiz, true);
+
+    // capes: the pick page, then the editor for a normal cape and for Slice Slayer (its own shape)
+    f.ShowWizard(capes: true);
+    var capeWiz = Find<WizardPage>(f);
+    go.Invoke(capeWiz, [1]);
+    Shot("6-cape-pick");
+    foreach (var key in new[] { "Cape_Hero", "Cape_SliceSlayer" })
+    {
+        var cape = f.Studio.FindSkin(key)!;
+        f.ShowWizard(cape);
+        Pump(500);
+        capeWiz = Find<WizardPage>(f);
+        var capeEd = (SkinEditor)typeof(WizardPage).GetField("_editor", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(capeWiz)!;
+        Shot("6-paint-" + key.ToLowerInvariant());
+        canvas = Find<PixelCanvas>(f);
+        u = (int)typeof(PixelCanvas).GetField("_u", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(canvas)!;
+        o = (Point)typeof(PixelCanvas).GetField("_o", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(canvas)!;
+        Find<ColourPicker>(f).Colour = RgbaImage.Pack(40, 200, 90, 255);
+        var cells = capeEd.Model.Page(EditorView.Cape).Cells;
+        Mouse("Down", MouseButtons.Left, cells.First(c => c.Name.StartsWith("Outside")));
+        Mouse("Move", MouseButtons.Left, cells.Where(c => c.Name.StartsWith("Inside") && c.Y == 3).MaxBy(c => c.X)!);   // across all four sides
+        Mouse("Up", MouseButtons.Left, cells[0]);
+        Console.WriteLine($"{key}: drag painted {cells.Count(c => capeEd.Skin.Get(c.Tx, c.Ty) == RgbaImage.Pack(40, 200, 90, 255))} squares (expect 21)");
+        var capeTemplate = Path.Combine(AppPaths.ExportDir, key + " template.png");
+        Png.Save(cape.Model.CreateSheet(capeEd.Skin, cape.DisplayName, cape.Key), capeTemplate);
+        File.Copy(capeTemplate, Path.Combine(outDir, key + "-template.png"), true);
+        Shot("6-painted-" + key.ToLowerInvariant());
+        f.Studio.SaveSkin(cape, capeEd.Skin.Clone());
+        typeof(WizardPage).GetField("_installed", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(capeWiz, true);
+        typeof(WizardPage).GetMethod("Go", BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(capeWiz, [3]);
+        Shot("6-done-" + key.ToLowerInvariant());
+    }
+
+    // home with a saved (not installed) skin and capes, then help
     f.ShowHome();
     Shot("4-home-with-skin");
     f.AvailableUpdate = new Mcd2SkinStudio.Core.Updates.UpdateInfo(new Version(9, 9, 9), "https://example.test/x.exe", "https://example.test/x.sha256", "https://example.test/");

@@ -11,8 +11,8 @@ public sealed record Upload(RgbaImage Skin, UploadKind Kind, bool? SheetMatchesS
 
 public static class SkinImport
 {
-    /// <summary>Turns an uploaded PNG into a 64×64 skin: a painted design sheet, the 64×64 texture,
-    /// or a 512×512 exact 8× upscale. <paramref name="original"/> fills texels the sheet doesn't show.</summary>
+    /// <summary>Turns an uploaded PNG into a skin (or a cape, by <paramref name="skinKey"/>): a painted
+    /// design sheet, the texture itself (64×64, capes 32×16), or an exact 8× upscale. <paramref name="original"/> fills texels the sheet doesn't show.</summary>
     public static Upload Load(string path, RgbaImage original, string skinKey)
     {
         if (!File.Exists(path)) throw new SkinImageException("That file no longer exists. Pick it again.");
@@ -31,6 +31,9 @@ public static class SkinImport
 
     public static Upload Convert(RgbaImage img, RgbaImage original, string skinKey)
     {
+        if (PaintModel.ForKey(skinKey) is CapeModel cape) return ConvertCape(cape, img, original, skinKey);
+        if (CapeSheet.IsSheet(img) || (img.Width == CapeModel.TextureW && img.Height == CapeModel.TextureH))
+            throw new SkinImageException("This is a cape file. Go back to the home screen, choose “Make a new cape” and upload it there.");
         if (DesignSheet.IsSheet(img))
             return new Upload(DesignSheet.Read(img, original), UploadKind.DesignSheet, DesignSheet.MadeFor(img, skinKey));
         if (img.Width == 64 && img.Height == 64) return new Upload(img, UploadKind.Texture, null);
@@ -47,14 +50,30 @@ public static class SkinImport
             "Don't resize them: download them again from the editor and paint over them.");
     }
 
+    static Upload ConvertCape(CapeModel m, RgbaImage img, RgbaImage original, string key)
+    {
+        const int W = CapeModel.TextureW, H = CapeModel.TextureH;
+        if (CapeSheet.IsSheet(img)) return new Upload(CapeSheet.Read(m, img, original), UploadKind.DesignSheet, CapeSheet.MadeFor(img, key));
+        if (img.Width == W && img.Height == H) return new Upload(img, UploadKind.Texture, null);
+        if (img.Width == W * 8 && img.Height == H * 8)
+            return new Upload(img.DownscaleExact(8) ?? throw new SkinImageException(
+                $"This {W * 8}×{H * 8} image isn't made of clean 8×8 blocks, so it can't be shrunk back without blurring. " +
+                "Paint on the template instead (“Download template” in the editor)."), UploadKind.Preview8x, null);
+        if (DesignSheet.IsSheet(img) || (img.Width == 64 && img.Height == 64))
+            throw new SkinImageException("This is a hero skin, not a cape. Go back to the home screen, choose “Make a new skin” and upload it there.");
+        throw new SkinImageException(
+            $"The image is {img.Width}×{img.Height} pixels. Upload a cape template ({CapeSheet.Width}×{CapeSheet.Height}) or a {W}×{H} cape file. " +
+            "Don't resize them: download them again from the editor and paint over them.");
+    }
+
     /// <summary>
     /// Paint programs without transparency (older Windows Paint) fill transparent areas with white. If
     /// nearly all texels that were transparent in the original are now one opaque colour, returns that
     /// colour so the caller can offer to make them transparent again.
     /// </summary>
-    public static uint? LostTransparency(RgbaImage original, RgbaImage edited)
+    public static uint? LostTransparency(RgbaImage original, RgbaImage edited, PaintModel? model = null)
     {
-        var used = UsedTexels();
+        var used = (model ?? PaintModel.Hero).UsedTexels();
         var counts = new Dictionary<uint, int>();
         int total = 0;
         foreach (var (x, y) in used)
@@ -82,19 +101,20 @@ public static class SkinImport
     /// Empty squares on parts that must stay solid (head, body, arms, legs, portrait) get the game's
     /// colour back, like the editor's eraser does. Returns how many squares were filled.
     /// </summary>
-    public static int FillHoles(RgbaImage original, RgbaImage edited)
+    public static int FillHoles(RgbaImage original, RgbaImage edited, PaintModel? model = null)
     {
+        model ??= PaintModel.Hero;
         int n = 0;
-        foreach (var (x, y) in UsedTexels())
+        foreach (var (x, y) in model.UsedTexels())
         {
-            if (edited.Alpha(x, y) != 0 || original.Alpha(x, y) == 0 || SkinEditor.MayBeEmpty(x, y)) continue;
+            if (edited.Alpha(x, y) != 0 || original.Alpha(x, y) == 0 || model.MayBeEmpty(x, y)) continue;
             edited.Set(x, y, original.Get(x, y));
             n++;
         }
         return n;
     }
 
-    /// <summary>Every texel the game reads: all faces, the face animation corner and the portrait.</summary>
+    /// <summary>Every hero texel the game reads: all faces, the face animation corner and the portrait.</summary>
     public static IEnumerable<(int X, int Y)> UsedTexels()
     {
         foreach (var f in SkinGeometry.Faces)
@@ -107,7 +127,7 @@ public static class SkinImport
                 yield return (SkinGeometry.PortraitX + x, SkinGeometry.PortraitY + y);
     }
 
-    /// <summary>Nothing the game reads changed: installing would just reproduce the stock skin.</summary>
-    public static bool Unchanged(RgbaImage original, RgbaImage edited) =>
-        UsedTexels().All(t => RgbaImage.SameColour(original.Get(t.X, t.Y), edited.Get(t.X, t.Y)));
+    /// <summary>Nothing the game reads changed: installing would just reproduce the stock look.</summary>
+    public static bool Unchanged(RgbaImage original, RgbaImage edited, PaintModel? model = null) =>
+        (model ?? PaintModel.Hero).UsedTexels().All(t => RgbaImage.SameColour(original.Get(t.X, t.Y), edited.Get(t.X, t.Y)));
 }

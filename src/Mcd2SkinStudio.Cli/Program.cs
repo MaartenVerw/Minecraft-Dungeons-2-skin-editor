@@ -31,12 +31,12 @@ static class Program
                 case "info": return await Info(studio);
                 case "list":
                     await Key(studio);
-                    foreach (var s in studio.Skins()) Console.WriteLine($"  {s.Key,-20} {s.DisplayName,-22} ({s.InternalName})");
+                    foreach (var s in studio.Skins().Concat(studio.Capes())) Console.WriteLine($"  {s.Key,-20} {s.DisplayName,-22} ({s.InternalName})");
                     return 0;
                 case "export":
                 {
                     await Key(studio);
-                    var targets = rest.Count == 0 || rest[0] == "all" ? studio.Skins().ToList() : [Skin(studio, rest[0])];
+                    var targets = rest.Count == 0 || rest[0] == "all" ? studio.Skins().Concat(studio.Capes()).ToList() : [Skin(studio, rest[0])];
                     string? dir = rest.Count > 1 ? rest[1] : null;
                     foreach (var s in targets) Console.WriteLine($"{s.DisplayName}: {studio.Export(s, dir).Folder}");
                     return 0;
@@ -54,15 +54,16 @@ static class Program
                         var up = SkinImport.Load(pair[(i + 1)..], orig, s.Key);
                         var img = up.Skin;
                         if (up.SheetMatchesSkin == false) Console.WriteLine($"  note: this design sheet was made for another skin; using it for {s.DisplayName}");
-                        if (SkinImport.LostTransparency(orig, img) is uint lost)
+                        if (SkinImport.LostTransparency(orig, img, s.Model) is uint lost)
                         {
                             Console.WriteLine($"  {s.DisplayName}: transparency was lost (filled with one colour), making those squares transparent again");
                             img = SkinImport.RestoreTransparency(orig, img, lost);
                         }
+                        if (s.IsCape) SkinImport.FillHoles(orig, img, s.Model);
                         studio.SaveSkin(s, img);
                     }
                     var r = studio.InstallAll();
-                    Console.WriteLine($"Installed {r.Installed} skin(s) to {studio.Game!.ModsDir}" + (r.Skipped.Count > 0 ? $"; skipped {string.Join(", ", r.Skipped)}" : ""));
+                    Console.WriteLine($"Installed {r.Installed} skin(s) and cape(s) to {studio.Game!.ModsDir}" + (r.Skipped.Count > 0 ? $"; skipped {string.Join(", ", r.Skipped)}" : ""));
                     return 0;
                 }
                 case "remove":
@@ -71,7 +72,7 @@ static class Program
                     var s = Skin(studio, rest[0]);
                     studio.ForgetSkin(s.Key);
                     var r = studio.InstallAll();
-                    Console.WriteLine($"Removed {s.DisplayName}; {r.Installed} custom skin(s) remain installed.");
+                    Console.WriteLine($"Removed {s.DisplayName}; {r.Installed} custom skin(s) and cape(s) remain installed.");
                     return 0;
                 }
                 case "uninstall":
@@ -172,9 +173,9 @@ static class Program
             mcd2skin - MCD2 Skin Studio command line (testing and maintenance)
 
               info                         found installs, fingerprint and key status
-              list                         skins in the game (key, in-game name, internal name)
-              export [skin|all] [dir]      save design sheet + 64x64 texture (default Documents\MCD2 Skin Studio)
-              install <skin>=<png> ...     save edited skins (design sheet, 64x64 or 512x512) and install all saved skins
+              list                         skins and capes in the game (key, in-game name, internal name)
+              export [skin|all] [dir]      save design sheet + raw texture (default Documents\MCD2 Skin Studio)
+              install <skin>=<png> ...     save edited skins or capes (design sheet, raw texture or 8x) and install all saved skins
               remove <skin>                forget one skin and reinstall the rest
               uninstall                    remove all mod files and forget all saved skins
               status                       start-up health check

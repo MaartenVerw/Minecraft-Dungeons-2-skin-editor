@@ -3,7 +3,7 @@ using Mcd2SkinStudio.Core.Imaging;
 
 namespace Mcd2SkinStudio.Core.Skins;
 
-/// <summary>Finds and swaps the 64×64 BGRA8 mip inside a hero texture package.</summary>
+/// <summary>Finds and swaps the BGRA8 mip inside a hero (64×64) or cape (32×16) texture package.</summary>
 public static class TextureIO
 {
     public const int Size = 64;
@@ -21,18 +21,26 @@ public static class TextureIO
         return o - nbytes;
     }
 
-    public static RgbaImage ExtractSkin(ReadOnlySpan<byte> pkg)
+    public static RgbaImage ExtractSkin(ReadOnlySpan<byte> pkg) => Extract(pkg, Size, Size);
+
+    public static RgbaImage Extract(ReadOnlySpan<byte> pkg, int w, int h)
     {
-        int o = FindMip(pkg, Size, Size, PixelBytes);
-        return RgbaImage.FromBgra(pkg.Slice(o, PixelBytes), Size, Size);
+        int n = w * h * 4, o = FindMip(pkg, w, h, n);
+        return RgbaImage.FromBgra(pkg.Slice(o, n), w, h);
     }
 
     public static byte[] PatchSkin(byte[] pkg, RgbaImage skin)
     {
         if (skin.Width != Size || skin.Height != Size) throw new ArgumentException("Skin must be 64x64");
-        int o = FindMip(pkg, Size, Size, PixelBytes);
+        return Patch(pkg, skin);
+    }
+
+    /// <summary>The package with its pixels replaced by an image of the same size.</summary>
+    public static byte[] Patch(byte[] pkg, RgbaImage img)
+    {
+        int o = FindMip(pkg, img.Width, img.Height, img.Width * img.Height * 4);
         var outPkg = (byte[])pkg.Clone();
-        skin.ToBgra().CopyTo(outPkg, o);
+        img.ToBgra().CopyTo(outPkg, o);
         return outPkg;
     }
 }

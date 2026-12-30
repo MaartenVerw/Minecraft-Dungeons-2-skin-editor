@@ -3,8 +3,8 @@ using Mcd2SkinStudio.Core.Imaging;
 namespace Mcd2SkinStudio.Core.Skins;
 
 /// <summary>
-/// The editing session behind the built-in editor: brush, fill bucket and eraser on a 64×64 skin, with
-/// undo/redo. A mouse drag is one stroke (one undo step). UI-free so it can be tested.
+/// The editing session behind the built-in editor: brush, fill bucket and eraser on a hero skin or a cape,
+/// with undo/redo. A mouse drag is one stroke (one undo step). UI-free so it can be tested.
 /// </summary>
 public sealed class SkinEditor
 {
@@ -14,15 +14,18 @@ public sealed class SkinEditor
     readonly RgbaImage _start;
     RgbaImage? _strokeStart;
 
-    /// <summary>The game's own look for this hero.</summary>
+    /// <summary>What is being painted: a hero or a cape.</summary>
+    public PaintModel Model { get; }
+    /// <summary>The game's own look for this hero or cape.</summary>
     public RgbaImage Original { get; }
     public RgbaImage Skin { get; private set; }
 
     /// <summary>Raised after every change, including each square of a drag, and when a stroke ends.</summary>
     public event Action? Changed;
 
-    public SkinEditor(RgbaImage original, RgbaImage? start = null)
+    public SkinEditor(RgbaImage original, RgbaImage? start = null, PaintModel? model = null)
     {
+        Model = model ?? PaintModel.Hero;
         Original = original.Clone();
         Skin = (start ?? original).Clone();
         _start = Skin.Clone();
@@ -32,7 +35,7 @@ public sealed class SkinEditor
     public bool CanRedo => _redo.Count > 0;
 
     /// <summary>Nothing the game reads differs from the game's own look.</summary>
-    public bool Unchanged => SkinImport.Unchanged(Original, Skin);
+    public bool Unchanged => SkinImport.Unchanged(Original, Skin, Model);
 
     static readonly HashSet<(int, int)> MayBeEmptySet = BuildMayBeEmpty();
 
@@ -46,7 +49,7 @@ public sealed class SkinEditor
         return set;
     }
 
-    /// <summary>The hat layer and the face animation may have empty squares; every other part must stay solid.</summary>
+    /// <summary>On heroes, the hat layer and the face animation may have empty squares; every other part must stay solid.</summary>
     public static bool MayBeEmpty(int tx, int ty) => MayBeEmptySet.Contains((tx, ty));
 
     public void BeginStroke() => _strokeStart ??= Skin.Clone();
@@ -70,7 +73,7 @@ public sealed class SkinEditor
     public bool Paint(int tx, int ty, uint colour) => Set(tx, ty, colour);
 
     /// <summary>Eraser: empties a square of the hat or face animation; on solid parts it puts back the game's colour.</summary>
-    public bool Erase(int tx, int ty) => Set(tx, ty, MayBeEmpty(tx, ty) ? 0 : Original.Get(tx, ty));
+    public bool Erase(int tx, int ty) => Set(tx, ty, Model.MayBeEmpty(tx, ty) ? 0 : Original.Get(tx, ty));
 
     /// <summary>Fill bucket: recolours <paramref name="start"/> and every touching square of the same colour
     /// on the page. Returns the number of squares changed.</summary>
@@ -110,7 +113,7 @@ public sealed class SkinEditor
     /// <summary>Swaps in a whole skin, for example an uploaded file (one undo step).</summary>
     public void Replace(RgbaImage skin)
     {
-        if (skin.Width != Original.Width || skin.Height != Original.Height) throw new ArgumentException("Skin must be 64x64");
+        if (skin.Width != Original.Width || skin.Height != Original.Height) throw new ArgumentException($"The image must be {Original.Width}x{Original.Height}");
         if (Skin.SameAs(skin)) return;
         bool own = _strokeStart == null;
         BeginStroke();

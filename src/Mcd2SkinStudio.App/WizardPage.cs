@@ -4,12 +4,13 @@ using Mcd2SkinStudio.Core.Skins;
 
 namespace Mcd2SkinStudio.App;
 
-/// <summary>Make a new skin: 1 Game · 2 Hero · 3 Paint (the built-in editor) · 4 Install.</summary>
+/// <summary>Make a new skin or cape: 1 Game · 2 Hero or cape · 3 Paint (the built-in editor) · 4 Install.</summary>
 sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
 {
-    static readonly string[] Steps = ["Game", "Hero", "Paint", "Install"];
+    string[] Steps => ["Game", _capes ? "Cape" : "Hero", "Paint", "Install"];
 
     readonly MainForm _f;
+    readonly bool _capes;
     readonly FlowLayoutPanel _stepBar = Ui.Row();
     readonly FlowLayoutPanel _body = Ui.Column();
     readonly FlowLayoutPanel _nav = Ui.Row();
@@ -24,9 +25,10 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
     Studio S => _f.Studio;
     int W => _f.ContentWidth;
 
-    public WizardPage(MainForm f, SkinEntry? preselect)
+    public WizardPage(MainForm f, SkinEntry? preselect, bool capes)
     {
         _f = f;
+        _capes = capes;
         FlowDirection = FlowDirection.TopDown;
         WrapContents = false;
         AutoSize = true;
@@ -50,7 +52,7 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
         switch (step)
         {
             case 0: StepGame(); break;
-            case 1: await StepHero(); break;
+            case 1: await StepPick(); break;
             case 2: await StepPaint(); break;
             case 3: await StepInstall(); break;
         }
@@ -111,14 +113,15 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
         Nav(false, next);
     }
 
-    // ---------------------------------------------------------------- 2 Hero
-    async Task StepHero()
+    // ---------------------------------------------------------------- 2 Hero or cape
+    async Task StepPick()
     {
-        Heading("Pick a hero", "Choose the skin you want to change. You paint it right here in the app; your version replaces it in the Locker and in-game.");
+        if (_capes) Heading("Pick a cape", "Choose the cape you want to change. You paint it right here in the app; your version replaces it in the game. Pick one you have in the game: this doesn't unlock capes.");
+        else Heading("Pick a hero", "Choose the skin you want to change. You paint it right here in the app; your version replaces it in the Locker and in-game.");
         if (_originals == null)
         {
             var loaded = new Dictionary<string, RgbaImage>();
-            if (!await _f.Busy("Reading the heroes from your game…", () => { foreach (var s in S.Skins()) loaded[s.Key] = S.Original(s); }))
+            if (!await _f.Busy($"Reading the {(_capes ? "capes" : "heroes")} from your game…", () => { foreach (var s in Choices()) loaded[s.Key] = S.Original(s); }))
             {
                 Nav(true, null);
                 return;
@@ -130,14 +133,16 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
         Button next = Ui.Primary("Next  ›", (_, _) => Go(2));
         next.Enabled = _skin != null;
         var tiles = new List<Panel>();
-        foreach (var s in S.Skins())
+        foreach (var s in Choices())
         {
             if (!_originals.TryGetValue(s.Key, out var img)) continue;
             var col = Ui.Column();
-            var pic = Ui.Picture(Ui.ToBitmap(SkinRender.Front(img), 4, checker: false));
-            pic.Margin = new Padding(22, 0, 22, 4);
+            // heroes are 16×32 squares, capes 10×16: both end up about as tall
+            var pic = Ui.Picture(Ui.ToBitmap(s.Model.Front(img), _capes ? 8 : 4, checker: false));
+            pic.Margin = new Padding(_capes ? 14 : 22, 0, _capes ? 14 : 22, 4);
             col.Controls.Add(pic);
-            var name = Ui.Label(s.DisplayName, Ui.Bold);
+            // "Corrupted Creeper Cape" doesn't fit; the page already says these are capes
+            var name = Ui.Label(_capes && s.DisplayName.EndsWith(" Cape") ? s.DisplayName[..^5] : s.DisplayName, Ui.Bold);
             name.MaximumSize = new Size(108, 0);
             col.Controls.Add(name);
             if (S.State.Skins.Any(x => x.Key == s.Key)) col.Controls.Add(Ui.Label("custom", Ui.Small, Ui.AccentDark));
@@ -167,6 +172,8 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
         Nav(true, next);
     }
 
+    IReadOnlyList<SkinEntry> Choices() => _capes ? S.Capes() : S.Skins();
+
     // --------------------------------------------------------------- 3 Paint
     async Task StepPaint()
     {
@@ -183,7 +190,7 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
                 Nav(true, null);
                 return;
             }
-            _editor = new SkinEditor(original!, mine);
+            _editor = new SkinEditor(original!, mine, s.Model);
             _editorKey = s.Key;
             _view = null;
         }
@@ -218,24 +225,24 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
             _nav.Controls.Add(b);
             return b;
         }
-        FileButton("Upload a skin file…", "Load a template you painted, or a skin PNG you downloaded before. You can also drop the file on the editor.", BrowseUpload)
+        FileButton($"Upload a {s.Noun} file…", $"Load a template you painted, or a {s.Noun} PNG you downloaded before. You can also drop the file on the editor.", BrowseUpload)
             .Margin = new Padding(Ui.Px(24), 0, 8, 8);
         FileButton("Download template", $"Save a big paintable picture of this {s.DisplayName}. Paint it in any drawing program, then upload it here.", DownloadTemplate);
-        FileButton("Download skin", "Save this skin as a 64×64 PNG file, to keep or share. You can upload it again later.", DownloadSkin);
+        FileButton($"Download {s.Noun}", $"Save this {s.Noun} as a {s.Model.Width}×{s.Model.Height} PNG file, to keep or share. You can upload it again later.", DownloadSkin);
     }
 
     void BrowseUpload()
     {
         using var dlg = new OpenFileDialog
         {
-            Title = "Upload a skin file",
+            Title = $"Upload a {_skin?.Noun} file",
             Filter = "PNG pictures (*.png)|*.png",
             InitialDirectory = AppPaths.ExportDir,
         };
         if (dlg.ShowDialog(_f) == DialogResult.OK) Upload(dlg.FileName);
     }
 
-    /// <summary>Loads a painted template, a 64×64 skin or an exact 8× upscale into the editor (one undo step).</summary>
+    /// <summary>Loads a painted template, a skin or cape file or an exact 8× upscale into the editor (one undo step).</summary>
     void Upload(string path)
     {
         if (_editor is not SkinEditor ed || _skin is not SkinEntry s) return;
@@ -243,14 +250,14 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
         {
             var up = SkinImport.Load(path, ed.Original, s.Key);
             if (up.SheetMatchesSkin == false &&
-                !_f.Ask($"This template was made for a different hero. Use it for {s.DisplayName} anyway?", "Different hero"))
+                !_f.Ask($"This template was made for a different {(s.IsCape ? "cape" : "hero")}. Use it for {s.DisplayName} anyway?", s.IsCape ? "Different cape" : "Different hero"))
                 return;
             var img = up.Skin;
-            if (SkinImport.LostTransparency(ed.Original, img) is uint lost &&
+            if (SkinImport.LostTransparency(ed.Original, img, s.Model) is uint lost &&
                 _f.Ask("The empty (checkered) squares, such as the hat layer, were filled with one colour. Some paint programs do that when they save.\n\n" +
                        "Make those squares empty again? (recommended)\n\nYes: they stay invisible in the game.\nNo: keep the colour (the hero gets a solid hat box).", "Empty squares"))
                 img = SkinImport.RestoreTransparency(ed.Original, img, lost);
-            int filled = SkinImport.FillHoles(ed.Original, img);
+            int filled = SkinImport.FillHoles(ed.Original, img, s.Model);
             if (img.SameAs(ed.Skin))
             {
                 _f.Status($"{Path.GetFileName(path)} is the same as what's in the editor.");
@@ -258,7 +265,7 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
             }
             ed.Replace(img);
             _f.Status($"Loaded {Path.GetFileName(path)}." +
-                      (filled > 0 ? $" {filled} empty squares on the head, body, arms or legs got the game's colour back." : "") +
+                      (filled > 0 ? $" {filled} empty squares {(s.IsCape ? "" : "on the head, body, arms or legs ")}got the game's colour back." : "") +
                       " Press Undo to go back.");
         }
         catch (SkinImageException e)
@@ -271,18 +278,18 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
     {
         if (_editor is not SkinEditor ed || _skin is not SkinEntry s) return;
         var path = _f.AskSavePng("Download a template to paint", s.FileStem + " template.png");
-        if (path == null || !_f.SavePng(DesignSheet.Create(ed.Skin, s.DisplayName, s.Key), path)) return;
+        if (path == null || !_f.SavePng(s.Model.CreateSheet(ed.Skin, s.DisplayName, s.Key), path)) return;
         if (_f.Ask("Template saved.\n\nPaint inside the squares in Paint or any other drawing program. Don't resize it and save it as PNG. " +
-                   "Then come back and press “Upload a skin file…”.\n\nShow the file in its folder?", "Template saved"))
+                   "Then come back and press “Upload a " + s.Noun + " file…”.\n\nShow the file in its folder?", "Template saved"))
             MainForm.ShowInFolder(path);
     }
 
     void DownloadSkin()
     {
         if (_editor is not SkinEditor ed || _skin is not SkinEntry s) return;
-        var path = _f.AskSavePng($"Download your {s.DisplayName} skin", s.FileStem + " skin.png");
+        var path = _f.AskSavePng(s.IsCape ? $"Download your {s.DisplayName}" : $"Download your {s.DisplayName} skin", s.FileStem + (s.IsCape ? ".png" : " skin.png"));
         if (path != null && _f.SavePng(ed.Skin, path))
-            _f.Status($"Saved {Path.GetFileName(path)}. Upload it again any time with “Upload a skin file…”.");
+            _f.Status($"Saved {Path.GetFileName(path)}. Upload it again any time with “Upload a {s.Noun} file…”.");
     }
 
     /// <summary>The editor fills the window below the step bar, above the buttons.</summary>
@@ -307,27 +314,27 @@ sealed class WizardPage : FlowLayoutPanel, IConfirmLeave
         _body.Controls.Clear();
         if (!ok)
         {
-            Heading("Not installed yet", "Your skin is saved. Fix the problem shown in the message (for example, close the game) and try again.");
+            Heading("Not installed yet", $"Your {s.Noun} is saved. Fix the problem shown in the message (for example, close the game) and try again.");
             Nav(true, Ui.Primary("Try again", (_, _) => Go(3)));
             return;
         }
         _installed = true;
-        if (r!.Skipped.Count > 0) _f.Warn("These saved skins don't exist in this game version and were skipped: " + string.Join(", ", r.Skipped));
+        if (r!.Skipped.Count > 0) _f.Warn("These don't exist in this game version and were skipped: " + string.Join(", ", r.Skipped));
         Done(s);
     }
 
     void Done(SkinEntry s)
     {
         DrawStepBar();
-        Heading("Done!", $"Start the game and pick {s.DisplayName} in the Locker.");
+        Heading("Done!", s.IsCape ? $"Start the game and put on the {s.DisplayName}." : $"Start the game and pick {s.DisplayName} in the Locker.");
         var row = Ui.Row();
         row.WrapContents = false;
-        row.Controls.Add(Ui.Picture(Ui.ToBitmap(SkinRender.Front(_editor!.Skin), 8, checker: false)));
-        row.Controls.Add(Ui.Picture(Ui.ToBitmap(SkinRender.Back(_editor.Skin), 8, checker: false)));
+        row.Controls.Add(Ui.Picture(Ui.ToBitmap(s.Model.Front(_editor!.Skin), s.IsCape ? 14 : 8, checker: false)));
+        row.Controls.Add(Ui.Picture(Ui.ToBitmap(s.Model.Back(_editor.Skin), s.IsCape ? 14 : 8, checker: false)));
         Add(row);
         Add(Ui.Label("Didn't change in the game? Close the game completely, then press Repair on the home screen.", Ui.Small, Ui.Muted, W));
         _nav.Controls.Add(Ui.Primary("▶  Launch game", (_, _) => _f.LaunchGame()));
-        _nav.Controls.Add(Ui.Secondary("Make another skin", (_, _) => _f.ShowWizard()));
+        _nav.Controls.Add(Ui.Secondary($"Make another {s.Noun}", (_, _) => _f.ShowWizard(capes: _capes)));
         _nav.Controls.Add(Ui.Secondary("Back to home", (_, _) => _f.ShowHome()));
     }
 }

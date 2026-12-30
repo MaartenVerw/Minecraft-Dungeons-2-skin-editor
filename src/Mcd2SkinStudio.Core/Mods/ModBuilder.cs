@@ -10,8 +10,8 @@ namespace Mcd2SkinStudio.Core.Mods;
 public sealed record SkinReplacement(SkinEntry Skin, RgbaImage Image);
 
 /// <summary>
-/// Builds the mod container: each chosen hero's original texture package (read from the user's own
-/// game) with only its 16,384 pixel bytes replaced, plus a container header, as
+/// Builds the mod container: each chosen hero's or cape's original texture package (read from the user's own
+/// game) with only its pixel bytes replaced, plus a container header, as
 /// zzz_MCD2SkinStudio_P.utoc/.ucas (encrypted with the game key) and an empty .pak.
 /// </summary>
 public static class ModBuilder
@@ -37,7 +37,9 @@ public static class ModBuilder
             var path = it.Skin.TexturePath;
             var id = game.ChunkIdOf(path);
             if (chunks.Any(c => c.ChunkId.AsSpan().SequenceEqual(id))) continue;
-            var patched = TextureIO.PatchSkin(game.ReadPackage(path), it.Image);
+            if (it.Image.Width != it.Skin.Model.Width || it.Image.Height != it.Skin.Model.Height)
+                throw new ArgumentException($"{it.Skin.DisplayName} must be {it.Skin.Model.Width}x{it.Skin.Model.Height}");
+            var patched = TextureIO.Patch(game.ReadPackage(path), it.Image);
             ulong pid = BinaryPrimitives.ReadUInt64LittleEndian(id);
             if (!game.Header.TryGetEntry(pid, out var entry))
                 throw new InvalidDataException($"The game's package list has no entry for {it.Skin.DisplayName}.");

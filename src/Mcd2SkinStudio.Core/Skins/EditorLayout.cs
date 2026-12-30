@@ -1,7 +1,8 @@
 namespace Mcd2SkinStudio.Core.Skins;
 
-/// <summary>The pages of the built-in editor, one per body part plus the face animation and portrait.</summary>
-public enum EditorView { Head, Hat, Body, Arms, Legs, Face }
+/// <summary>The pages of the built-in editor: for heroes one per body part plus the face animation and
+/// portrait, for capes a single one.</summary>
+public enum EditorView { Head, Hat, Body, Arms, Legs, Face, Cape }
 
 /// <summary>One paintable square, in grid units. Squares of the same <paramref name="Group"/> that touch
 /// on the page are neighbours for the fill bucket.</summary>
@@ -52,8 +53,12 @@ public static class EditorLayout
 {
     const int TitleH = 2, NetGap = 4;
 
+    /// <summary>The hero pages; the cape page is in <see cref="CapeModel"/>.</summary>
+    public static IReadOnlyList<EditorView> HeroViews { get; } =
+        [EditorView.Head, EditorView.Hat, EditorView.Body, EditorView.Arms, EditorView.Legs, EditorView.Face];
+
     static readonly Lazy<Dictionary<EditorView, EditorPage>> Pages = new(() =>
-        Enum.GetValues<EditorView>().ToDictionary(v => v, Build));
+        HeroViews.ToDictionary(v => v, Build));
 
     public static EditorPage Page(EditorView v) => Pages.Value[v];
 

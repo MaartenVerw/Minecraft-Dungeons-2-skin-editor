@@ -10,7 +10,10 @@ namespace Mcd2SkinStudio.Core;
 /// <param name="KeptEarlierWork">The sheet file already existed with the user's painting in it, so it was left as it is.</param>
 public sealed record ExportResult(string Folder, string Sheet, string Texture, string? OriginalSheet, bool KeptEarlierWork);
 
-public sealed record InstallResult(int Installed, IReadOnlyList<string> Skipped);
+public sealed record InstallResult(IReadOnlyList<string> InstalledKeys, IReadOnlyList<string> Skipped)
+{
+    public int Installed => InstalledKeys.Count;
+}
 
 public enum Health { NoGame, KeyUnknown, NothingInstalled, Ok, NeedsRepair }
 
@@ -125,9 +128,12 @@ public sealed class Studio : IDisposable
 
     public IReadOnlyList<SkinEntry> Skins() => Archive().Catalog.Skins;
 
+    public IReadOnlyList<SkinEntry> Capes() => Archive().Catalog.Capes;
+
+    /// <summary>A hero skin or cape by key or name.</summary>
     public SkinEntry? FindSkin(string key) => Archive().Catalog.Find(key);
 
-    public RgbaImage Original(SkinEntry s) => TextureIO.ExtractSkin(Archive().ReadPackage(s.TexturePath));
+    public RgbaImage Original(SkinEntry s) => TextureIO.Extract(Archive().ReadPackage(s.TexturePath), s.Model.Width, s.Model.Height);
 
     /// <summary>The user's saved version of this skin, or null when they haven't made one.</summary>
     public RgbaImage? Saved(SkinEntry s)
@@ -137,7 +143,7 @@ public sealed class Studio : IDisposable
     }
 
     /// <summary>
-    /// Saves the design sheet and the 64×64 texture to Documents\MCD2 Skin Studio\&lt;skin&gt;. When the
+    /// Saves the design sheet and the raw texture to Documents\MCD2 Skin Studio\&lt;skin&gt;. When the
     /// user already has a custom version, the sheet starts from it and the original sheet is saved too.
     /// A file the user has painted on is never overwritten.
     /// </summary>
@@ -149,14 +155,14 @@ public sealed class Studio : IDisposable
         var dir = Path.Combine(baseDir ?? AppPaths.ExportDir, s.FileStem);
         Directory.CreateDirectory(dir);
         var sheet = Path.Combine(dir, s.FileStem + " design sheet.png");
-        var tex = Path.Combine(dir, s.FileStem + " texture 64x64.png");
-        bool kept = !SaveUnlessEdited(DesignSheet.Create(start, s.DisplayName, s.Key), sheet);
+        var tex = Path.Combine(dir, $"{s.FileStem} texture {s.Model.Width}x{s.Model.Height}.png");
+        bool kept = !SaveUnlessEdited(s.Model.CreateSheet(start, s.DisplayName, s.Key), sheet);
         SaveUnlessEdited(start, tex);
         string? orig = null;
         if (mine != null)
         {
             orig = Path.Combine(dir, s.FileStem + " design sheet (original).png");
-            SaveUnlessEdited(DesignSheet.Create(original, s.DisplayName, s.Key), orig);
+            SaveUnlessEdited(s.Model.CreateSheet(original, s.DisplayName, s.Key), orig);
         }
         Log.Info($"Exported {s.InternalName} to {dir}{(kept ? " (kept the user's painted sheet)" : "")}");
         return new ExportResult(dir, sheet, tex, orig, kept);
@@ -195,14 +201,14 @@ public sealed class Studio : IDisposable
         State.Save();
     }
 
-    /// <summary>Builds one container from every saved skin and installs it (or uninstalls when none are left).</summary>
+    /// <summary>Builds one container from every saved skin and cape and installs it (or uninstalls when none are left).</summary>
     public InstallResult InstallAll()
     {
         var g = RequireGame();
         if (State.Skins.Count == 0)
         {
             UninstallFiles();
-            return new InstallResult(0, []);
+            return new InstallResult([], []);
         }
         var a = Archive();
         var items = new List<SkinReplacement>();
@@ -211,7 +217,7 @@ public sealed class Studio : IDisposable
         {
             var entry = a.Catalog.Find(saved.Key);
             var img = State.LoadImage(saved);
-            if (entry == null || img == null || img.Width != 64 || img.Height != 64)
+            if (entry == null || img == null || img.Width != entry.Model.Width || img.Height != entry.Model.Height)
             {
                 skipped.Add(saved.Name);
                 Log.Info($"Skipping {saved.Key}: {(entry == null ? "not in this game version" : "image missing")}");
@@ -219,7 +225,7 @@ public sealed class Studio : IDisposable
             }
             items.Add(new SkinReplacement(entry, img));
         }
-        if (items.Count == 0) throw new StudioException("None of your saved skins match this game version. Make them again with 'Make a new skin'.");
+        if (items.Count == 0) throw new StudioException("None of your saved skins and capes match this game version. Make them again from the home screen.");
         var files = ModBuilder.Build(a, items);
         var marker = Installer.NewMarker(g, items.Select(i => i.Skin.DisplayName), files, AppVersion);
         try
@@ -232,7 +238,7 @@ public sealed class Studio : IDisposable
             try { if (Elevator?.ApplyStage(e.StageDir, g) != true) throw new StudioException(ElevationDeclined); }
             finally { Installer.DeleteStage(e.StageDir); }
         }
-        return new InstallResult(items.Count, skipped);
+        return new InstallResult(items.Select(i => i.Skin.Key).ToList(), skipped);
     }
 
     /// <summary>Removes this app's files from ~mods (asking for permission if needed).</summary>
@@ -251,13 +257,21 @@ public sealed class Studio : IDisposable
         }
     }
 
-    /// <summary>Removes every custom skin from the game and forgets them.</summary>
+    /// <summary>Removes every custom skin and cape from the game and forgets them.</summary>
     public int RemoveAll()
     {
         int n = UninstallFiles();
         foreach (var s in State.Skins.ToList()) State.Remove(s.Key);
         State.Save();
         return n;
+    }
+
+    /// <summary>"custom skin", "2 custom skins", "custom skin and 2 custom capes".</summary>
+    static string Describe(IEnumerable<string> keys)
+    {
+        int capes = keys.Count(SkinCatalog.IsCapeKey), skins = keys.Count() - capes;
+        static string? Part(int n, string noun) => n switch { 0 => null, 1 => "custom " + noun, _ => $"{n} custom {noun}s" };
+        return string.Join(" and ", new[] { Part(skins, "skin"), Part(capes, "cape") }.OfType<string>());
     }
 
     /// <summary>The start-up check: is everything the user made still installed and current?</summary>
@@ -269,10 +283,10 @@ public sealed class Studio : IDisposable
             return new(Health.KeyUnknown, state, State.Skins.Count > 0 && state == InstallState.NotInstalled ? SkinsTakenOutMessage : KeyUnknownMessage);
         int n = State.Skins.Count;
         if (n == 0) return new(state == InstallState.NotInstalled ? Health.NothingInstalled : Health.NeedsRepair, state,
-            state == InstallState.NotInstalled ? "No custom skins yet." : "Old skin files are left over. Press Repair to clean up.");
+            state == InstallState.NotInstalled ? "No custom skins or capes yet." : "Old skin files are left over. Press Repair to clean up.");
         return state switch
         {
-            InstallState.Ok => new(Health.Ok, state, n == 1 ? "Your custom skin is installed." : $"Your {n} custom skins are installed."),
+            InstallState.Ok => new(Health.Ok, state, $"Your {Describe(State.Skins.Select(s => s.Key))} {(n == 1 ? "is" : "are")} installed."),
             InstallState.GameUpdated => new(Health.NeedsRepair, state, "The game was updated. Press Repair to bring your skins back."),
             InstallState.NotInstalled or InstallState.FilesMissing => new(Health.NeedsRepair, state, "Your skins are missing from the game folder. Press Repair to put them back."),
             _ => new(Health.NeedsRepair, state, "Your skin files were changed. Press Repair to rebuild them."),
@@ -296,10 +310,10 @@ public sealed class Studio : IDisposable
         if (State.Skins.Count == 0)
         {
             int removed = UninstallFiles();
-            return removed > 0 ? "Old skin files were removed. The game looks normal again." : "There are no custom skins to repair.";
+            return removed > 0 ? "Old skin files were removed. The game looks normal again." : "There are no custom skins or capes to repair.";
         }
         var r = InstallAll();
-        var msg = r.Installed == 1 ? "Your custom skin is back." : $"Your {r.Installed} custom skins are back.";
+        var msg = $"Your {Describe(r.InstalledKeys)} {(r.Installed == 1 ? "is" : "are")} back.";
         if (r.Skipped.Count > 0) msg += $" Skipped (not in this game version): {string.Join(", ", r.Skipped)}.";
         return msg;
     }

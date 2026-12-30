@@ -19,8 +19,8 @@ sealed class HelpPage : FlowLayoutPanel
         Controls.Add(Ui.Label("Help", Ui.Title));
 
         Section("How it works",
-            "MCD2 Skin Studio copies a hero's look out of your own game, lets you paint it in the built-in editor, and puts your version in the game's “~mods” folder. " +
-            "The game's own files are never changed. “Remove all custom skins” deletes only the files this app made.");
+            "MCD2 Skin Studio copies the look of a hero or cape out of your own game, lets you paint it in the built-in editor, and puts your version in the game's “~mods” folder. " +
+            "The game's own files are never changed. “Remove all” deletes only the files this app made.");
         Section("The editor",
             "•  Every square is one pixel of your hero. Pick a part with the tabs above the squares, or click that part on the preview.\n" +
             "•  Each part is unfolded like a paper model: the big middle square is the front, the top and bottom are above and below it, " +
@@ -38,18 +38,23 @@ sealed class HelpPage : FlowLayoutPanel
             "•  Bottom line: the mouth, two pixels in the middle of the face.\n" +
             "•  The block on the left is the eyebrow shape (4 × 2). It's drawn above both eyes, mirrored for the other eye. Empty squares = no eyebrow there.\n" +
             "•  The portrait is the small face picture in the Locker. Paint a whole face there, with eyes and mouth.");
-        Section("Skin files",
-            "•  Download template: saves a big picture of your hero where every square is one pixel. Paint it in Paint or any drawing program, keep its size, and save it as PNG.\n" +
-            "•  Upload a skin file: loads a painted template or a skin PNG into the editor. You can also drop the file on the editor. Undo takes it back out.\n" +
-            "•  Download skin: saves your skin as a small 64 × 64 PNG, to keep or share. Your saved skins on the home screen have a Download link too.");
+        Section("Capes",
+            "“Make a new cape” works the same way as a skin: pick a cape, paint it, install it. It changes how that cape looks; it doesn't unlock capes you don't have.\n" +
+            "•  Outside is what others see on the hero's back, inside is the side against it. The single rows around them are the thin edges.\n" +
+            "•  Some capes glow or shine in places. That stays where the game put it, in the colour you paint there. For a plain result, pick a cape without a glow.\n" +
+            "•  The Slice Slayer Cape has a dripping bottom edge, so it has fewer squares.");
+        Section("Skin and cape files",
+            "•  Download template: saves a big picture of your hero or cape where every square is one pixel. Paint it in Paint or any drawing program, keep its size, and save it as PNG.\n" +
+            "•  Upload a skin (or cape) file: loads a painted template or a skin or cape PNG into the editor. You can also drop the file on the editor. Undo takes it back out.\n" +
+            "•  Download skin (or cape): saves it as a small PNG (64 × 64, capes 32 × 16), to keep or share. Your saved ones on the home screen have a Download link too.");
         Section("After a game update",
-            "Game updates can remove or break custom skins. Open MCD2 Skin Studio: it notices the update and offers Repair, which rebuilds your skins for the new version.");
+            "Game updates can remove or break custom skins and capes. Open MCD2 Skin Studio: it notices the update and offers Repair, which rebuilds them for the new version.");
         Section("Updating MCD2 Skin Studio",
             "When a new version is out, the home screen offers “Update now”: the app downloads it, replaces itself and restarts. " +
             "Your custom skins and settings are kept: they're stored in your user folder, not next to the app.");
 
         Controls.Add(Ui.Label("It didn't work?", Ui.H2));
-        Controls.Add(Ui.Label("1.  Close the game completely.\n2.  Press Repair below.\n3.  Start the game and look at the hero in the Locker.\nStill the normal look? Report it, and the details of your game are filled in for you.", null, null, w));
+        Controls.Add(Ui.Label("1.  Close the game completely.\n2.  Press Repair below.\n3.  Start the game and look at the hero or cape again.\nStill the normal look? Report it, and the details of your game are filled in for you.", null, null, w));
         var row = Ui.Row();
         row.Controls.Add(Ui.Primary("Repair", async (_, _) =>
         {
@@ -63,7 +68,7 @@ sealed class HelpPage : FlowLayoutPanel
         Controls.Add(Ui.Label("About", Ui.H2));
         Controls.Add(Ui.Label($"MCD2 Skin Studio {Program.Version}. Free and open source (MIT). Fan-made: not affiliated with, endorsed by or connected to Mojang Studios or Microsoft. " +
                               "Minecraft is a trademark of Mojang Synergies AB. No game files are included; everything is read from your own copy of the game. " +
-                              "Custom skins are only visible on your PC.", Ui.Small, Ui.Muted, w));
+                              "Custom skins and capes are only visible on your PC.", Ui.Small, Ui.Muted, w));
         Controls.Add(Ui.Link(RepoUrl, () => MainForm.Open(RepoUrl)));
 
         Controls.Add(Ui.Secondary("‹  Back", (_, _) => f.ShowHome()));
@@ -88,7 +93,7 @@ sealed class HelpPage : FlowLayoutPanel
             }
         }
         catch (IOException) { }
-        var body = $"**What happened?**\n\n\n**Which hero?**\n\n\n---\nApp version: {Program.Version}\nEdition: {edition}\nGame fingerprint: {fp}\nInstall state: {state}\nKey known: {(s.Key != null ? "yes" : "no")}\nSkins: {string.Join(", ", s.State.Skins.Select(x => x.Key))}\n";
+        var body = $"**What happened?**\n\n\n**Which hero or cape?**\n\n\n---\nApp version: {Program.Version}\nEdition: {edition}\nGame fingerprint: {fp}\nInstall state: {state}\nKey known: {(s.Key != null ? "yes" : "no")}\nSkins: {string.Join(", ", s.State.Skins.Select(x => x.Key))}\n";
         return $"{RepoUrl}/issues/new?title={Uri.EscapeDataString("Skin didn't work")}&body={Uri.EscapeDataString(body)}";
     }
 }

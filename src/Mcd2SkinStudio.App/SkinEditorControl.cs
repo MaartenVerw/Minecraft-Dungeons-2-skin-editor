@@ -7,8 +7,8 @@ namespace Mcd2SkinStudio.App;
 enum Tool { Brush, Bucket, Eraser }
 
 /// <summary>
-/// The built-in editor: tools and colours on the left, the body part being painted in the middle
-/// (one page per part, unfolded like a paper model), and a live front/back/face preview on the right.
+/// The built-in editor for heroes and capes: tools and colours on the left, the part being painted in the
+/// middle (one page per part, unfolded like a paper model), and a live preview on the right.
 /// </summary>
 sealed class SkinEditorControl : Control
 {
@@ -22,6 +22,7 @@ sealed class SkinEditorControl : Control
         (EditorView.Arms, "Arms", "Both arms, unfolded. The hero's right arm is on the left, as when you face the hero. Outside is the side away from the body."),
         (EditorView.Legs, "Legs", "Both legs, unfolded. The hero's right leg is on the left, as when you face the hero. Outside is the side away from the other leg."),
         (EditorView.Face, "Face & portrait", "The game draws and animates the face from these squares: pupils, eye whites and mouth are the three lines; the eyebrow shape is drawn above both eyes (mirrored for the other eye)."),
+        (EditorView.Cape, "Cape", "The cape, unfolded: the outside is what others see on your back, the inside lies against it. The single rows around it are the thin edges. Some capes glow or shine in places: that stays where the game put it."),
     ];
 
     static readonly Dictionary<Tool, string> ToolHints = new()
@@ -32,9 +33,10 @@ sealed class SkinEditorControl : Control
     };
 
     readonly SkinEditor _ed;
+    readonly bool _cape;
     readonly PixelCanvas _canvas;
     readonly ColourPicker _picker = new() { Margin = new Padding(0, 0, 0, 10) };
-    readonly PreviewBox _front = new(Ui.Px(6)), _back = new(Ui.Px(6)), _face = new(Ui.Px(12));
+    readonly PreviewBox _front, _back, _face = new(Ui.Px(12));
     readonly Label _hint, _toolHint, _pointing;
     readonly FlowLayoutPanel _left = Ui.Column(), _right = Ui.Column(), _tabs = Ui.Row();
     readonly Dictionary<Tool, ToolButton> _tools = [];
@@ -42,11 +44,14 @@ sealed class SkinEditorControl : Control
     readonly Button _undo, _redo;
     readonly ToolTip _tips = new();
     Tool _tool = Tool.Brush;
-    EditorView _view = EditorView.Head;
+    EditorView _view;
 
     public SkinEditorControl(SkinEditor editor)
     {
         _ed = editor;
+        _cape = editor.Model is CapeModel;
+        _front = new(Ui.Px(_cape ? 9 : 6));
+        _back = new(Ui.Px(_cape ? 9 : 6));
         BackColor = Ui.Background;
         _canvas = new PixelCanvas(editor);
 
@@ -74,7 +79,7 @@ sealed class SkinEditorControl : Control
         _left.Controls.Add(Ui.Label("Tip: right-click a square to pick up its colour.", Ui.Small, Ui.Muted, LeftW - 12));
 
         // middle: part tabs, hint, canvas
-        foreach (var (v, title, _) in Views)
+        foreach (var (v, title, _) in Views.Where(x => editor.Model.Views.Count > 1 && editor.Model.Views.Contains(x.View)))
         {
             var b = Ui.Secondary(title, (_, _) => ShowView(v));
             b.Margin = new Padding(0, 0, 6, 6);
@@ -102,17 +107,24 @@ sealed class SkinEditorControl : Control
         _right.Controls.Add(Ui.Label("Live preview", Ui.Bold));
         var pair = Ui.Row();
         pair.WrapContents = false;
-        pair.Controls.Add(Captioned(_front, "Front"));
-        pair.Controls.Add(Captioned(_back, "Back"));
+        pair.Controls.Add(Captioned(_front, _cape ? "Outside" : "Front"));
+        pair.Controls.Add(Captioned(_back, _cape ? "Inside" : "Back"));
         _right.Controls.Add(pair);
-        _right.Controls.Add(Ui.Label("In-game face", Ui.Bold));
-        _right.Controls.Add(_face);
+        if (!_cape)
+        {
+            _right.Controls.Add(Ui.Label("In-game face", Ui.Bold));
+            _right.Controls.Add(_face);
+        }
         _pointing = Ui.Label("", Ui.Small, Ui.Text, RightW - 8);
         _pointing.MinimumSize = new Size(0, Ui.Px(52));
         _right.Controls.Add(_pointing);
-        _right.Controls.Add(Ui.Label("Click the preview to jump to that part.", Ui.Small, Ui.Muted, RightW - 8));
-        _front.PixelClicked += (x, y) => JumpTo(SkinRender.PartAt(true, x, y));
-        _back.PixelClicked += (x, y) => JumpTo(SkinRender.PartAt(false, x, y));
+        if (_cape) _front.Cursor = _back.Cursor = Cursors.Default;
+        else
+        {
+            _right.Controls.Add(Ui.Label("Click the preview to jump to that part.", Ui.Small, Ui.Muted, RightW - 8));
+            _front.PixelClicked += (x, y) => JumpTo(SkinRender.PartAt(true, x, y));
+            _back.PixelClicked += (x, y) => JumpTo(SkinRender.PartAt(false, x, y));
+        }
         _face.PixelClicked += (_, _) => ShowView(EditorView.Face);
         _face.Margin = new Padding(0, 0, 0, 8);
 
@@ -139,7 +151,7 @@ sealed class SkinEditorControl : Control
         }
 
         SetTool(Tool.Brush);
-        ShowView(EditorView.Head);
+        ShowView(editor.Model.Views[0]);
         Refresh();
         OnHover(null);
     }
@@ -161,7 +173,7 @@ sealed class SkinEditorControl : Control
     public void ShowView(EditorView v)
     {
         _view = v;
-        _canvas.Page = EditorLayout.Page(v);
+        _canvas.Page = _ed.Model.Page(v);
         _hint.Text = Views.First(x => x.View == v).Hint;
         foreach (var (view, b) in _tabButtons)
         {
@@ -189,7 +201,7 @@ sealed class SkinEditorControl : Control
     {
         _tool = t;
         foreach (var (tool, b) in _tools) b.Selected = tool == t;
-        _toolHint.Text = ToolHints[t];
+        _toolHint.Text = _cape && t == Tool.Eraser ? "Squares get the game's colour back." : ToolHints[t];
         _canvas.Tool = t;
     }
 
@@ -207,25 +219,25 @@ sealed class SkinEditorControl : Control
     {
         if (c == null)
         {
-            _pointing.Text = "Point at a square to see where it is on your hero.";
+            _pointing.Text = $"Point at a square to see where it is on your {(_cape ? "cape" : "hero")}.";
             _front.Marks = _back.Marks = _face.Marks = [];
         }
         else
         {
-            var spots = SkinRender.Where(c.Tx, c.Ty).ToList();
+            var spots = _ed.Model.Where(c.Tx, c.Ty).ToList();
             _front.Marks = [.. spots.Where(s => s.Front).Select(s => (s.X, s.Y))];
             _back.Marks = [.. spots.Where(s => !s.Front).Select(s => (s.X, s.Y))];
             _face.Marks = [.. spots.Where(s => s.Front && s.X >= 4 && s.X < 12 && s.Y < 8).Select(s => (s.X - 4, s.Y))];
-            _pointing.Text = c.Name + (spots.Count == 0 ? "\n(on a side, top or bottom: not visible from the front or back)" : "");
+            _pointing.Text = c.Name + (spots.Count == 0 && !_cape ? "\n(on a side, top or bottom: not visible from the front or back)" : "");
         }
     }
 
     new void Refresh()
     {
         var s = _ed.Skin;
-        _front.Image = SkinRender.Front(s);
-        _back.Image = SkinRender.Back(s);
-        _face.Image = SkinGeometry.FaceAsSeen(s);
+        _front.Image = _ed.Model.Front(s);
+        _back.Image = _ed.Model.Back(s);
+        if (!_cape) _face.Image = SkinGeometry.FaceAsSeen(s);
         _undo.Enabled = _ed.CanUndo;
         _redo.Enabled = _ed.CanRedo;
         _canvas.Invalidate();
@@ -295,7 +307,7 @@ sealed class PixelCanvas : Control
     static readonly Color CheckLight = Color.FromArgb(252, 252, 250), CheckDark = Color.FromArgb(222, 222, 216);
 
     readonly SkinEditor _ed;
-    EditorPage _page = EditorLayout.Page(EditorView.Head);
+    EditorPage _page;
     EditorCell? _hover, _last;
     Point _lastPt;
     bool _drawing;
@@ -312,6 +324,7 @@ sealed class PixelCanvas : Control
     public PixelCanvas(SkinEditor ed)
     {
         _ed = ed;
+        _page = ed.Model.Page(ed.Model.Views[0]);
         SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw | ControlStyles.Selectable, true);
         BackColor = Ui.Background;
         TabStop = true;
@@ -471,7 +484,7 @@ sealed class PixelCanvas : Control
     }
 }
 
-/// <summary>A picture of the hero, scaled up, with highlighted pixels; reports which pixel was clicked.</summary>
+/// <summary>A picture of the hero or cape, scaled up, with highlighted pixels; reports which pixel was clicked.</summary>
 sealed class PreviewBox : Control
 {
     readonly int _scale;

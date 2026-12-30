@@ -37,7 +37,7 @@ sealed class MainForm : Form, IElevator
         var header = new Panel { Dock = DockStyle.Top, Height = 64, BackColor = Ui.Header };
         var logo = new PictureBox { Image = Ui.Logo(40), SizeMode = PictureBoxSizeMode.AutoSize, Location = new Point(18, 12) };
         var title = new Label { Text = "MCD2 Skin Studio", ForeColor = Color.White, Font = Ui.Title, AutoSize = true, Location = new Point(68, 14) };
-        var sub = new Label { Text = "Your own hero skins for Minecraft Dungeons II  ·  v" + Program.Version, ForeColor = Color.FromArgb(180, 182, 186), Font = Ui.Small, AutoSize = true };
+        var sub = new Label { Text = "Your own hero skins and capes for Minecraft Dungeons II  ·  v" + Program.Version, ForeColor = Color.FromArgb(180, 182, 186), Font = Ui.Small, AutoSize = true };
         header.Controls.AddRange([logo, title, sub]);
         header.Layout += (_, _) => sub.Location = new Point(title.Right + 12, title.Top + 12);
 
@@ -181,7 +181,8 @@ sealed class MainForm : Form, IElevator
     public event EventHandler? ContentResized;
 
     public void ShowHome() => ShowPage(new HomePage(this));
-    public void ShowWizard(SkinEntry? preselect = null) => ShowPage(new WizardPage(this, preselect));
+    /// <summary>Make a new skin or cape, or edit <paramref name="preselect"/> again.</summary>
+    public void ShowWizard(SkinEntry? preselect = null, bool capes = false) => ShowPage(new WizardPage(this, preselect, preselect?.IsCape ?? capes));
     public void ShowHelp() => ShowPage(new HelpPage(this));
 
     public void Status(string text) => _status.Text = text;
@@ -248,7 +249,7 @@ sealed class MainForm : Form, IElevator
     // IElevator: called from a worker thread; the UAC prompt is Windows' own window.
     bool IElevator.ApplyStage(string stageDir, GameInstall game)
     {
-        if (!(bool)Invoke(() => Ask("Windows needs administrator permission to put your skins in the game's mods folder.\n\nContinue? Windows will ask you to confirm.")))
+        if (!(bool)Invoke(() => Ask("Windows needs administrator permission to put your skins and capes in the game's mods folder.\n\nContinue? Windows will ask you to confirm.")))
             return false;
         return Program.RunElevated($"--apply-stage \"{stageDir}\" \"{game.Root}\"");
     }

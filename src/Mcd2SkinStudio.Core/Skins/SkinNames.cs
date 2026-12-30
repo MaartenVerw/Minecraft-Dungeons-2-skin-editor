@@ -7,7 +7,8 @@ namespace Mcd2SkinStudio.Core.Skins;
 
 /// <summary>
 /// The names players see in the Locker ("Kellen", "Fancy Flores", …), read from the game's own
-/// DT_SkinDefinition table and its English string table inside the .pak.
+/// DT_SkinDefinition table and its English string table inside the .pak; cape names come from the
+/// DT_*ItemDefinitionCape tables (the base game and each content update have their own).
 /// </summary>
 public static partial class SkinNames
 {
@@ -49,6 +50,40 @@ public static partial class SkinNames
                 Tidy(name), tag));
         }
         return rows;
+    }
+
+    /// <summary>Cape folder ("HeroCape") → name in the game ("Hero Cape").</summary>
+    public static Dictionary<string, string> LoadCapes(PakReader pak)
+    {
+        var strings = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var f in pak.Files.Keys.Where(k => k.EndsWith("ItemDefinitionCape.csv", StringComparison.OrdinalIgnoreCase)))
+            foreach (var (k, v) in ParseCsv(Encoding.UTF8.GetString(pak.Read(f)))) strings[k] = v;
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var f in pak.Files.Keys.Where(k => k.EndsWith("ItemDefinitionCape.json", StringComparison.OrdinalIgnoreCase)))
+            foreach (var (k, v) in ParseCapes(Encoding.UTF8.GetString(pak.Read(f)), strings)) names[k] = v;
+        return names;
+    }
+
+    public static Dictionary<string, string> ParseCapes(string json, Dictionary<string, string> strings)
+    {
+        var names = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
+        foreach (var r in doc.RootElement.EnumerateArray())
+        {
+            // the icon sits in the cape's own folder; the name is the text whose key ends in _Name
+            var m = CapeIconPath().Match(r.TryGetProperty("IconReference", out var icon) ? icon.GetString() ?? "" : "");
+            if (!m.Success) continue;
+            foreach (var text in Strings(r))
+            {
+                var key = LocKey().Match(text);
+                if (key.Success && key.Groups[1].Value.EndsWith("_Name", StringComparison.Ordinal) && strings.TryGetValue(key.Groups[1].Value, out var s))
+                {
+                    names[m.Groups[1].Value] = s.Trim();
+                    break;
+                }
+            }
+        }
+        return names;
     }
 
     static IEnumerable<string> Strings(JsonElement e)
@@ -98,6 +133,9 @@ public static partial class SkinNames
 
     [GeneratedRegex(@"/Skins/([^/]+)/([^./]+)\.", RegexOptions.IgnoreCase)]
     private static partial Regex AvatarPath();
+
+    [GeneratedRegex(@"/Capes/(?:[^/]+/)*([^/]+)/[^/]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex CapeIconPath();
 
     [GeneratedRegex(@"LOCTABLE\(""[^""]+"",\s*""([^""]+)""\)")]
     private static partial Regex LocKey();

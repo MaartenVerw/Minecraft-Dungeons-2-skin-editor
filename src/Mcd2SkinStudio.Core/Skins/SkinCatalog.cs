@@ -1,10 +1,14 @@
 namespace Mcd2SkinStudio.Core.Skins;
 
-/// <summary>One replaceable hero skin texture found in the game.</summary>
+/// <summary>One replaceable hero skin or cape texture found in the game.</summary>
 public sealed record SkinEntry(string Key, string Hero, string DisplayName, string TexturePath, string? MresPath, string? IconPath)
 {
     /// <summary>Folder-based name ("Tank (Deluxe)"), kept for logs and support.</summary>
     public string InternalName { get; init; } = DisplayName;
+    public PaintModel Model => PaintModel.ForKey(Key);
+    public bool IsCape => SkinCatalog.IsCapeKey(Key);
+    /// <summary>"skin" or "cape", for messages.</summary>
+    public string Noun => IsCape ? "cape" : "skin";
     public bool Deluxe => TexturePath.Contains("deluxe", StringComparison.OrdinalIgnoreCase);
     public bool PreOrder => TexturePath.Contains("preorder", StringComparison.OrdinalIgnoreCase);
     /// <summary>Safe file name for exports, e.g. "Fancy Kellen".</summary>
@@ -12,7 +16,8 @@ public sealed record SkinEntry(string Key, string Hero, string DisplayName, stri
 }
 
 /// <summary>
-/// Lists the hero skins under Spicewood/Art/Characters/Player/Skins/&lt;Hero&gt;/. Names are matched with
+/// Lists the hero skins under Spicewood/Art/Characters/Player/Skins/&lt;Hero&gt;/ and the capes under any
+/// Characters/Player/Capes/ folder (content updates add them in their own plugin). Names are matched with
 /// patterns, never hardcoded: the game's naming is inconsistent.
 /// </summary>
 public sealed class SkinCatalog
@@ -20,14 +25,24 @@ public sealed class SkinCatalog
     public const string SkinsFolder = "/Dungeons/Content/Spicewood/Art/Characters/Player/Skins/";
     public const string MasterMesh = "/Dungeons/Content/Spicewood/Art/Characters/Player/Master/SK_Player_Master.uasset";
 
-    public IReadOnlyList<SkinEntry> Skins { get; }
+    const string CapesFolder = "/Characters/Player/Capes/";
+    const string CapeKeyPrefix = "Cape_";
 
-    SkinCatalog(List<SkinEntry> skins) => Skins = skins;
+    /// <summary>The hero skins.</summary>
+    public IReadOnlyList<SkinEntry> Skins { get; }
+    public IReadOnlyList<SkinEntry> Capes { get; }
+
+    SkinCatalog(List<SkinEntry> skins, IReadOnlyList<SkinEntry> capes) => (Skins, Capes) = (skins, capes);
+
+    /// <summary>Cape keys ("Cape_Hero") start with a prefix, so a cape and a hero never share a key.</summary>
+    public static bool IsCapeKey(string key) => key.StartsWith(CapeKeyPrefix, StringComparison.OrdinalIgnoreCase);
+
+    IEnumerable<SkinEntry> All => Skins.Concat(Capes);
 
     public SkinEntry? Find(string keyOrName) =>
-        Skins.FirstOrDefault(s => s.Key.Equals(keyOrName, StringComparison.OrdinalIgnoreCase))
-        ?? Skins.FirstOrDefault(s => s.DisplayName.Equals(keyOrName, StringComparison.OrdinalIgnoreCase))
-        ?? Skins.FirstOrDefault(s => s.InternalName.Equals(keyOrName, StringComparison.OrdinalIgnoreCase));
+        All.FirstOrDefault(s => s.Key.Equals(keyOrName, StringComparison.OrdinalIgnoreCase))
+        ?? All.FirstOrDefault(s => s.DisplayName.Equals(keyOrName, StringComparison.OrdinalIgnoreCase))
+        ?? All.FirstOrDefault(s => s.InternalName.Equals(keyOrName, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>Replaces folder-based names with the game's own skin names where the table has a row.</summary>
     public SkinCatalog WithNames(IReadOnlyList<SkinNames.Row> rows)
@@ -42,11 +57,35 @@ public sealed class SkinCatalog
         foreach (var g in named.GroupBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1).ToList())
             foreach (var s in g.Skip(1).ToList())
                 named[named.IndexOf(s)] = s with { DisplayName = s.DisplayName + " (" + s.InternalName + ")" };
-        return new SkinCatalog(named.OrderBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase).ToList());
+        return new SkinCatalog(named.OrderBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase).ToList(), Capes);
+    }
+
+    /// <summary>Gives the capes the game's own names (cape folder → name) where the tables have one.</summary>
+    public SkinCatalog WithCapeNames(IReadOnlyDictionary<string, string> names) =>
+        new([.. Skins], SortCapes(Capes.Select(c => names.TryGetValue(c.Hero, out var n) ? c with { DisplayName = n, InternalName = c.InternalName } : c)));
+
+    static List<SkinEntry> SortCapes(IEnumerable<SkinEntry> capes) => capes.OrderBy(c => c.DisplayName, StringComparer.OrdinalIgnoreCase).ToList();
+
+    /// <summary>".../Capes/Skins/HeroCape/T_HeroCape.uasset" → key "Cape_Hero", name "Hero Cape".</summary>
+    static List<SkinEntry> FindCapes(IEnumerable<string> archivePaths)
+    {
+        var capes = new Dictionary<string, SkinEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var g in archivePaths.Where(p => p.Contains(CapesFolder, StringComparison.OrdinalIgnoreCase)).GroupBy(p => p[..p.LastIndexOf('/')]))
+        {
+            var folder = g.Key[(g.Key.LastIndexOf('/') + 1)..];
+            string? File(string name) => g.FirstOrDefault(p => FileName(p).Equals(name + ".uasset", StringComparison.OrdinalIgnoreCase));
+            if (File("T_" + folder) is not string tex) continue;
+            var stem = folder.EndsWith("Cape", StringComparison.OrdinalIgnoreCase) && folder.Length > 4 ? folder[..^4] : folder;
+            var spaced = string.Concat(stem.Select((c, i) => i > 0 && char.IsUpper(c) && !char.IsUpper(stem[i - 1]) ? " " + c : c.ToString()));
+            var icon = g.FirstOrDefault(p => FileName(p).Contains("Icon", StringComparison.OrdinalIgnoreCase));
+            capes.TryAdd(folder, new SkinEntry(CapeKeyPrefix + stem, folder, spaced + " Cape", tex, File("T_" + folder + "_MRES"), icon));
+        }
+        return SortCapes(capes.Values);
     }
 
     public static SkinCatalog Build(IEnumerable<string> archivePaths)
     {
+        archivePaths = archivePaths as IReadOnlyCollection<string> ?? archivePaths.ToList();
         var byHero = new SortedDictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
         foreach (var p in archivePaths)
         {
@@ -84,7 +123,7 @@ public sealed class SkinCatalog
                 int ix = skins.IndexOf(s);
                 skins[ix] = s with { Key = stem, DisplayName = s.DisplayName + " – " + stem };
             }
-        return new SkinCatalog(skins.OrderBy(s => s.Hero.StartsWith('_')).ThenBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase).ToList());
+        return new SkinCatalog(skins.OrderBy(s => s.Hero.StartsWith('_')).ThenBy(s => s.DisplayName, StringComparer.OrdinalIgnoreCase).ToList(), FindCapes(archivePaths));
     }
 
     enum TexKind { Skin, Mres, Icon }

@@ -83,11 +83,11 @@ public static class DesignSheet
     }
 
     // ------------------------------------------------------------------ colours
-    static readonly uint Paper = RgbaImage.Pack(242, 240, 234, 255);
-    static readonly uint Ink = RgbaImage.Pack(40, 40, 44, 255);
-    static readonly uint Muted = RgbaImage.Pack(110, 110, 116, 255);
+    internal static readonly uint Paper = RgbaImage.Pack(242, 240, 234, 255);
+    internal static readonly uint Ink = RgbaImage.Pack(40, 40, 44, 255);
+    internal static readonly uint Muted = RgbaImage.Pack(110, 110, 116, 255);
     static readonly uint Grid = RgbaImage.Pack(188, 188, 182, 255);
-    static readonly uint Edge = RgbaImage.Pack(60, 60, 66, 255);
+    internal static readonly uint Edge = RgbaImage.Pack(60, 60, 66, 255);
     static readonly uint HatEdge = RgbaImage.Pack(0, 140, 200, 255);
     static readonly uint AnimEdge = RgbaImage.Pack(200, 60, 60, 255);
     static readonly uint PortraitEdge = RgbaImage.Pack(200, 150, 0, 255);
@@ -101,10 +101,7 @@ public static class DesignSheet
         var L = Layout.Value;
         var g = new RgbaImage(Width, L.Height);
         g.FillRect(0, 0, Width, L.Height, Paper);
-        uint h = Hash(skinKey);
-        g.Set(0, 0, Magic1); g.Set(1, 0, Magic2); g.Set(2, 0, RgbaImage.Pack(Version, 0, 0, 255));
-        g.Set(3, 0, RgbaImage.Pack((byte)h, (byte)(h >> 8), (byte)(h >> 16), 255));
-        g.Set(4, 0, RgbaImage.Pack((byte)(h >> 24), 0, 0, 255));
+        WriteMarker(g, skinKey);
 
         Text(g, heroName.ToUpperInvariant() + " - DESIGN SHEET", M, 28, 3, Ink);
         string[] intro =
@@ -214,7 +211,15 @@ public static class DesignSheet
         Text(g, "PREVIEW ONLY", x, y + 26 + img.Height * P + 8, 1, Muted);
     }
 
-    static void DrawCell(RgbaImage g, Cell c, uint colour)
+    internal static void WriteMarker(RgbaImage g, string key)
+    {
+        uint h = Hash(key);
+        g.Set(0, 0, Magic1); g.Set(1, 0, Magic2); g.Set(2, 0, RgbaImage.Pack(Version, 0, 0, 255));
+        g.Set(3, 0, RgbaImage.Pack((byte)h, (byte)(h >> 8), (byte)(h >> 16), 255));
+        g.Set(4, 0, RgbaImage.Pack((byte)(h >> 24), 0, 0, 255));
+    }
+
+    internal static void DrawCell(RgbaImage g, Cell c, uint colour)
     {
         g.FillRect(c.X, c.Y, c.Size, c.Size, colour);   // transparent texels stay transparent
         g.FillRect(c.X, c.Y, c.Size, 1, Grid);
@@ -235,9 +240,11 @@ public static class DesignSheet
     public static bool IsSheet(RgbaImage img) => img.Width == Width && img.Height == Height;
 
     /// <summary>True/false when the sheet's marker says which skin it was made for; null when the marker was painted over.</summary>
-    public static bool? MadeFor(RgbaImage sheet, string skinKey)
+    public static bool? MadeFor(RgbaImage sheet, string skinKey) => IsSheet(sheet) ? MarkerMatches(sheet, skinKey) : null;
+
+    internal static bool? MarkerMatches(RgbaImage sheet, string skinKey)
     {
-        if (!IsSheet(sheet) || sheet.Get(0, 0) != Magic1 || sheet.Get(1, 0) != Magic2) return null;
+        if (sheet.Get(0, 0) != Magic1 || sheet.Get(1, 0) != Magic2) return null;
         var (a, b, c, _) = RgbaImage.Unpack(sheet.Get(3, 0));
         var (d, _, _, _) = RgbaImage.Unpack(sheet.Get(4, 0));
         uint h = (uint)(a | b << 8 | c << 16 | d << 24);
@@ -261,7 +268,7 @@ public static class DesignSheet
     }
 
     /// <summary>Most common colour inside the square, ignoring its edges (grid lines, stray brush edges).</summary>
-    static uint Sample(RgbaImage img, Cell c)
+    internal static uint Sample(RgbaImage img, Cell c)
     {
         int m = c.Size >= 24 ? 5 : 3;
         var counts = new Dictionary<uint, int>();

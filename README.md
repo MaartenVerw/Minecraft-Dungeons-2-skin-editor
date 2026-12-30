@@ -4,16 +4,16 @@
 ![Windows 10/11](https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0078d4)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Put your own look on the heroes of **Minecraft Dungeons II**. Pick a hero, paint it square by square in
+Put your own look on the heroes and capes of **Minecraft Dungeons II**. Pick one, paint it square by square in
 the built-in editor, press **Install**, and play. No paint program, no modding tools, no setup.
 
 The app is called **MCD2 Skin Studio**.
 
 - **One `.exe`, nothing to install.** It finds the game by itself.
 - **Safe for your game.** The game's own files are never changed. Skins go in the game's `~mods`
-  folder, and **Remove all custom skins** deletes only the files this app made.
+  folder, and **Remove all** deletes only the files this app made.
 - **No game files included.** Everything is read from your own copy of the game.
-- **Only you see it.** Custom skins show up on your PC; other co-op players see the normal heroes.
+- **Only you see it.** Custom skins and capes show up on your PC; other co-op players see the normal ones.
 
 ## Download
 
@@ -29,11 +29,11 @@ The app is called **MCD2 Skin Studio**.
 ## How to use
 
 1. Start `MCD2SkinStudio.exe`.
-2. Click **Make a new skin** and pick a hero.
+2. Click **Make a new skin** and pick a hero, or **Make a new cape** and pick a cape.
 3. Paint. Choose a body part with the tabs at the top, pick a colour and click or drag over the squares.
    The live preview shows your hero from the front and back while you paint.
 4. Press **Install**. Windows may ask for permission once, because the game lives in a protected folder.
-5. Start the game and pick the hero in the Locker.
+5. Start the game and pick the hero in the Locker, or put on the cape.
 
 After a game update, open the app before you play. It rebuilds your skins for the new game version by
 itself. If the new version isn't supported yet, it takes your skins out of the game so the game doesn't
@@ -77,15 +77,24 @@ as seen from the outside. Right and left are the hero's own.
   that body part.
 - **Undo / redo:** Ctrl+Z / Ctrl+Y (one drag is one step).
 
-### Skin files
+### Capes
+
+A cape is one page: the **outside** (what others see on your back), the **inside**, and the thin edges as
+single rows around them. The tools and files work the same as for heroes; the eraser puts the game's colour back.
+
+- It changes how a cape you have looks. It doesn't unlock capes.
+- Some capes glow or shine in places. That stays where the game put it, in the colour you paint there.
+- The Slice Slayer Cape has a dripping bottom edge, so it has fewer squares.
+
+### Skin and cape files
 
 The buttons under the editor let you paint somewhere else and keep copies of your work:
 
 | Button | What it does |
 |---|---|
-| Upload a skin file… | Loads a painted template or a skin PNG into the editor (or drop the file on the editor). Undo takes it back out. |
+| Upload a skin / cape file… | Loads a painted template or a skin or cape PNG into the editor (or drop the file on the editor). Undo takes it back out. |
 | Download template | Saves a big, labelled picture of the hero (every square is one pixel) to paint in Paint or any drawing program. Keep its size and save it as PNG. |
-| Download skin | Saves the skin as a 64 × 64 PNG, to keep or share. You can upload it again later. |
+| Download skin / cape | Saves it as a PNG (64 × 64, capes 32 × 16), to keep or share. You can upload it again later. |
 
 Your saved skins on the home screen have a **Download** link too.
 
@@ -117,7 +126,7 @@ Skins are only visible on your own PC and don't change gameplay. Still, this is 
 it at your own risk.
 
 **How do I get rid of everything?**
-In the app, click **Remove all custom skins**. Then delete `MCD2SkinStudio.exe` and, if you like, the
+In the app, click **Remove all**. Then delete `MCD2SkinStudio.exe` and, if you like, the
 folders `%APPDATA%\MCD2SkinStudio` (your saved skins and settings) and `Documents\MCD2 Skin Studio`.
 
 **Something didn't work.**
@@ -150,6 +159,10 @@ in-app updater reads the latest release from the GitHub API and needs both `MCD2
 are mirrored with their left and right regions swapped, and the head and hat backs are mirrored. The
 jacket, sleeve and pants layers aren't used by the game. The editor's template is the "design sheet"
 (`DesignSheet.cs`); the CLI can export it and install a painted PNG too.
+
+**How capes are stored.** A 32 × 16 texture: left edge, outside (10 × 16), right edge and inside (10 × 16) next
+to each other, and the top and bottom edges as columns at x 23 and 22. Slice Slayer has its own mesh.
+`tools/cape_uv_layout.py` traces both from the game.
 
 **After a game update.** The game's archive key can change with an update. When users report "the new
 key isn't known yet", start the game (main menu is enough) and run
